@@ -22,7 +22,6 @@ export async function updatePreferencesAction(preferences: UserPreferences) {
     const current = profile.preferences ? JSON.parse(profile.preferences) as Record<string, unknown> : {};
 
     const next: Record<string, unknown> = { ...current };
-    delete next.ai;
     if (preferences.theme !== undefined) {
       next.theme = preferences.theme || "dark";
     }

@@ -11,7 +11,7 @@ vi.mock("next/server", () => {
       if (init instanceof StubHeaders) {
         for (const [k, v] of init.map) this.map.set(k, v);
       } else {
-        for (const [k, v] of Object.entries(init)) this.map.set(k, v);
+        for (const [k, v] of Object.entries(init)) this.map.set(k.toLowerCase(), v);
       }
     }
     get(name: string) {
@@ -190,6 +190,60 @@ describe("CSRF origin check in proxy", () => {
     );
     const res = proxy(req as never);
     expect(res.status).toBe(403);
+  });
+});
+
+describe("auth gating in proxy", () => {
+  it("redirects an anonymous /dashboard request to /login with callbackUrl", () => {
+    const req = withNextUrl(
+      makeRequest({ url: "http://localhost:3000/dashboard?f=abc" }),
+      "/dashboard",
+    );
+    const res = proxy(req as never) as unknown as {
+      status: number;
+      headers: { get(name: string): string | null };
+    };
+    expect(res.status).toBe(302);
+    const location = res.headers.get("Location") ?? "";
+    expect(location).toContain("/login");
+    expect(location).toContain("callbackUrl=%2Fdashboard");
+  });
+
+  it("lets an authenticated request through to /dashboard", () => {
+    const req = withNextUrl(
+      makeRequest({ headers: { host: "localhost:3000", cookie: "auth_token=jwt" } }),
+      "/dashboard",
+    );
+    const res = proxy(req as never) as unknown as { status: number };
+    expect(res.status).not.toBe(302);
+  });
+
+  it("gates /editor the same way", () => {
+    const req = withNextUrl(makeRequest({ url: "http://localhost:3000/editor" }), "/editor");
+    const res = proxy(req as never) as unknown as { status: number };
+    expect(res.status).toBe(302);
+  });
+
+  it("bounces a logged-in user from /login to /dashboard", () => {
+    const req = withNextUrl(
+      makeRequest({
+        url: "http://localhost:3000/login",
+        headers: { host: "localhost:3000", cookie: "auth_token=jwt" },
+      }),
+      "/login",
+    );
+    const res = proxy(req as never) as unknown as {
+      status: number;
+      headers: { get(name: string): string | null };
+    };
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toContain("/dashboard");
+  });
+
+  it("leaves an anonymous /login alone", () => {
+    const req = withNextUrl(makeRequest({ url: "http://localhost:3000/login" }), "/login");
+    const res = proxy(req as never) as unknown as { status: number };
+    expect(res.status).not.toBe(302);
   });
 });
 

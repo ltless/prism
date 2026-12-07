@@ -15,6 +15,7 @@ import (
 
 	_ "image/gif"
 	_ "image/png"
+	_ "golang.org/x/image/webp"
 
 	"golang.org/x/image/draw"
 
@@ -192,6 +193,9 @@ func (s *Storage) OpenDecryptedTemp(absPath string) (*decryptedTempFile, error) 
 		src.Close()
 		return nil, fmt.Errorf("decrypt: %w", err)
 	}
+	// The encrypted source is no longer needed. Leaving it open leaks a
+	// descriptor per call and keeps the media file locked on Windows.
+	src.Close()
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 		tmp.Close()
 		os.Remove(tmp.Name())
@@ -249,7 +253,9 @@ func (s *Storage) GenerateThumbnailForFile(userID, mediaPath string) error {
 	}
 	defer decrypted.Close()
 
-	plain, err := os.CreateTemp("", "prism-thumb-*")
+	// The .jpg suffix matters: ffmpeg picks its muxer from the output
+	// extension, so a bare temp name fails every video/HEIC thumbnail.
+	plain, err := os.CreateTemp("", "prism-thumb-*.jpg")
 	if err != nil {
 		return fmt.Errorf("create thumb temp: %w", err)
 	}
@@ -259,9 +265,14 @@ func (s *Storage) GenerateThumbnailForFile(userID, mediaPath string) error {
 
 	imageExts := map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true}
 	videoExts := map[string]bool{".mp4": true, ".mov": true, ".webm": true}
+	// HEIC/HEIF are accepted at upload but have no Go stdlib decoder, so they
+	// go through ffmpeg like video does.
+	heifExts := map[string]bool{".heic": true, ".heif": true}
 	switch {
 	case imageExts[ext]:
 		err = generateThumbnailFromFile(decrypted.Name(), plainPath)
+	case heifExts[ext]:
+		err = GenerateImageThumbnailViaFFmpeg(decrypted.Name(), plainPath)
 	case videoExts[ext]:
 		err = GenerateVideoThumbnail(decrypted.Name(), plainPath)
 	default:

@@ -1,8 +1,19 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useSidebar } from "@/components/sidebar-context";
-import { TopBar } from "@/components/TopBar";
 import { SIDEBAR_WIDTH, SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_TRANSITION_MS, SIDEBAR_LABEL_MS } from "@/components/sidebar/constants";
+
+// No SSR: the bar measures itself on layout, so server markup would only
+// hydrate into a different width.
+const TopBar = dynamic(() => import("./TopBarClient").then(mod => mod.TopBar), {
+  ssr: false,
+  loading: () => (
+    <div className="sticky top-0 z-topbar w-full bg-app-bg px-4 md:px-6 py-2">
+      <div className="w-full h-8 bg-surface-bg/50 rounded-md animate-pulse" />
+    </div>
+  ),
+});
 
 export function MainContentWrapper({ children }: { children: React.ReactNode }) {
   const { isCollapsed } = useSidebar();

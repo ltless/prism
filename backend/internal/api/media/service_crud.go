@@ -101,8 +101,6 @@ func sanitizeTitle(s string) string {
 
 // mediaExecer is the shared Exec surface of *db.TenantDB and *sql.Tx, so the
 // media insert can run either directly or inside the quota transaction.
-// mediaExecer is the shared Exec surface of *db.TenantDB and *sql.Tx, so the
-// media insert can run either directly or inside the quota transaction.
 // (Both embed the database/sql ExecContext.)
 type mediaExecer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -263,6 +261,24 @@ func (s *Service) SaveEditorOverwrite(ctx context.Context, userID, mediaID, file
 	return err
 }
 
+// buildUpdateSet renders SET clauses for the caller-supplied columns that
+// allowedUpdateColumns permits, plus updated_at as the final clause. Args are
+// numbered from $1 in the order the columns were visited; matched reports how
+// many columns survived the allowlist, so callers can treat zero as a no-op.
+func buildUpdateSet(updates map[string]interface{}) (clauses []string, args []interface{}, matched int) {
+	for k, v := range updates {
+		if !allowedUpdateColumns[k] {
+			continue
+		}
+		clauses = append(clauses, fmt.Sprintf("%s = $%d", k, len(args)+1))
+		args = append(args, v)
+		matched++
+	}
+	clauses = append(clauses, fmt.Sprintf("updated_at = $%d", len(args)+1))
+	args = append(args, time.Now().Unix())
+	return clauses, args, matched
+}
+
 func (s *Service) Update(ctx context.Context, userID, id string, updates map[string]interface{}) error {
 	tdb, err := s.pool.Get(ctx, userID)
 	if err != nil {
@@ -270,22 +286,9 @@ func (s *Service) Update(ctx context.Context, userID, id string, updates map[str
 	}
 	defer tdb.Close()
 
-	setClauses := []string{}
-	args := []interface{}{}
-	argIdx := 1
-	for k, v := range updates {
-		if !allowedUpdateColumns[k] {
-			continue
-		}
-		setClauses = append(setClauses, fmt.Sprintf("%s = $%d", k, argIdx))
-		args = append(args, v)
-		argIdx++
-	}
-	setClauses = append(setClauses, fmt.Sprintf("updated_at = $%d", argIdx))
-	args = append(args, time.Now().Unix())
-	argIdx++
-
-	query := fmt.Sprintf("UPDATE media SET %s WHERE user_id = $%d AND id = $%d", strings.Join(setClauses, ", "), argIdx, argIdx+1)
+	setClauses, args, _ := buildUpdateSet(updates)
+	query := fmt.Sprintf("UPDATE media SET %s WHERE user_id = $%d AND id = $%d",
+		strings.Join(setClauses, ", "), len(args)+1, len(args)+2)
 	args = append(args, userID, id)
 	_, err = tdb.Exec(ctx, query, args...)
 	return err
@@ -352,25 +355,12 @@ func (s *Service) UpdateByHash(ctx context.Context, userID, hash string, updates
 	}
 
 	// Now update by ID using the existing update logic
-	setClauses := []string{}
-	args := []interface{}{}
-	argIdx := 1
-	for k, v := range updates {
-		if !allowedUpdateColumns[k] {
-			continue
-		}
-		setClauses = append(setClauses, fmt.Sprintf("%s = $%d", k, argIdx))
-		args = append(args, v)
-		argIdx++
-	}
-	if len(setClauses) == 0 {
+	setClauses, args, matched := buildUpdateSet(updates)
+	if matched == 0 {
 		return nil
 	}
-	setClauses = append(setClauses, fmt.Sprintf("updated_at = $%d", argIdx))
-	args = append(args, time.Now().Unix())
-	argIdx++
-
-	query := fmt.Sprintf("UPDATE media SET %s WHERE user_id = $%d AND id = $%d", strings.Join(setClauses, ", "), argIdx, argIdx+1)
+	query := fmt.Sprintf("UPDATE media SET %s WHERE user_id = $%d AND id = $%d",
+		strings.Join(setClauses, ", "), len(args)+1, len(args)+2)
 	args = append(args, userID, id)
 	_, err = tdb.Exec(ctx, query, args...)
 	return err

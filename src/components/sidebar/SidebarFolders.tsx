@@ -10,7 +10,6 @@ import { FolderListSection } from "./FolderListSection";
 interface SidebarFoldersProps {
   folders: FolderType[];
   isExpanded: boolean;
-  onMoveMedia?: (ids: string[], folderId: string | null) => void;
 }
 
 /** Same height open or collapsed, so the gap between groups stays even. */
@@ -49,7 +48,7 @@ export function SidebarSectionLabel({
   );
 }
 
-export function SidebarFolders({ folders, isExpanded, onMoveMedia }: SidebarFoldersProps) {
+export function SidebarFolders({ folders, isExpanded }: SidebarFoldersProps) {
   const [showFolderModal, setShowFolderModal] = useState(false);
   const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
 
@@ -78,7 +77,6 @@ export function SidebarFolders({ folders, isExpanded, onMoveMedia }: SidebarFold
           folders={folders}
           dragOverFolderId={dragOverFolderId}
           onDragOver={setDragOverFolderId}
-          onMoveMedia={onMoveMedia}
           compact={!isExpanded}
         />
       )}

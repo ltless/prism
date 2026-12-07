@@ -83,6 +83,39 @@ func TestRateLimiter_429DrainsBodyAndSetsRetryAfter(t *testing.T) {
 	}
 }
 
+// The transcode-status route is polled every 2-3s by the upload queue and by
+// each pending video card, so it must not spend the upload budget. The upload
+// POST on the same prefix must stay limited.
+func TestRateLimiter_PollRouteExemptButUploadLimited(t *testing.T) {
+	rl := NewRateLimiter(1, time.Minute)
+	defer rl.Close()
+	rl.SkipMethodPath(http.MethodPost, "/api/v1/media/batch/transcode-status")
+
+	e := echo.New()
+	e.Use(rl.Middleware())
+	e.POST("/api/v1/media/batch/transcode-status", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+	e.POST("/api/v1/media", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+
+	for i := 0; i < 5; i++ {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/media/batch/transcode-status", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("poll call %d: expected 200, got %d", i, rec.Code)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/media", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("first upload expected 200, got %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/media", nil))
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("second upload expected 429, got %d", rec.Code)
+	}
+}
+
 // F11: at key capacity the limiter must evict the OLDEST-seen key, not a
 // random map-order one — random eviction can reset a currently-limited
 // attacker's counter mid-attack.

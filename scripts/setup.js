@@ -20,7 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { execSync, spawnSync } = require('child_process');
+const { spawnSync } = require('child_process');
 const readline = require('readline');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -53,7 +53,17 @@ function genSecret(len = 64) {
 }
 
 function isPlaceholder(value) {
-  return /^replace-with/i.test(value.trim());
+  // not anchored: templates embed the marker inside a URL
+  // (postgresql://prism:replace-with-postgres-password@...). no real secret
+  // contains this string.
+  return /replace-with/i.test(value.trim());
+}
+
+// Templates checked out on windows carry CRLF. The line regexes below use `.`
+// which stops at `\r`, so a CRLF file would silently match nothing and every
+// placeholder would be reported as "already configured". Normalize on read.
+function readText(filePath) {
+  return fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
 }
 
 function fillPlaceholders(content, secretFor) {
@@ -74,17 +84,26 @@ function ensureEnvFile(target, template, secretFor, label) {
     return;
   }
   if (fs.existsSync(tgtPath)) {
-    const existing = fs.readFileSync(tgtPath, 'utf8');
+    const existing = readText(tgtPath);
     const filled = fillPlaceholders(existing, secretFor);
     if (filled !== existing) {
       fs.writeFileSync(tgtPath, filled);
       ok(`updated ${label} (${target})`);
     } else {
-      ok(`${label} already configured (${target})`);
+      // "unchanged" is not the same as "configured" — say so honestly, so a
+      // leftover placeholder doesn't masquerade as a finished setup.
+      const leftover = filled.split('\n')
+        .filter((l) => { const m = l.match(/^([A-Z_]+)=(.*)$/); return m && isPlaceholder(m[2]); })
+        .map((l) => l.split('=')[0]);
+      if (leftover.length) {
+        err(`${label}: ${leftover.join(', ')} still placeholder in ${target} — fill manually`);
+      } else {
+        ok(`${label} already configured (${target})`);
+      }
     }
     return;
   }
-  const content = fs.readFileSync(tplPath, 'utf8');
+  const content = readText(tplPath);
   fs.writeFileSync(tgtPath, fillPlaceholders(content, secretFor));
   ok(`created ${label} (${target})`);
 }
@@ -108,7 +127,7 @@ function ensureBackendEnv(jwtSecret, pgPassword, encKey) {
     fs.writeFileSync(envPath, defaultContent);
     ok('created backend/.env');
   } else {
-    const existing = fs.readFileSync(envPath, 'utf8');
+    const existing = readText(envPath);
     // check if JWT_SECRET is missing or placeholder
     if (!/^JWT_SECRET=.+/m.test(existing) || isPlaceholder(existing.match(/^JWT_SECRET=(.*)$/m)?.[1] || '')) {
       const updated = existing.replace(/^JWT_SECRET=.*$/m, `JWT_SECRET=${jwtSecret}`);
@@ -142,7 +161,7 @@ function ensureBackendEnv(jwtSecret, pgPassword, encKey) {
 function resolvePgPassword() {
   const envPath = path.join(ROOT, 'backend/.env');
   if (fs.existsSync(envPath)) {
-    const m = fs.readFileSync(envPath, 'utf8').match(/^DATABASE_URL=postgresql:\/\/prism:([^@]+)@/m);
+    const m = readText(envPath).match(/^DATABASE_URL=postgresql:\/\/prism:([^@]+)@/m);
     if (m && m[1] && m[1] !== 'prism_dev_2024') return m[1];
   }
   // url-safe alphanumerics only — avoids quoting issues in URLs/shell
@@ -177,17 +196,18 @@ function askPassword(rl) {
   });
 }
 
-function exec(cmd, opts = {}) {
-  try {
-    return execSync(cmd, { stdio: opts.silent ? 'pipe' : 'inherit', cwd: ROOT, ...opts });
-  } catch {
-    return null;
-  }
+function sleepMs(ms) {
+  // Atomics.wait — works on windows too, unlike shelling out to `sleep`.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 function dockerRunning() {
-  const result = spawnSync('docker', ['inspect', 'prism-postgres'], { stdio: 'pipe' });
-  return result.status === 0;
+  // inspect succeeds for stopped containers too — check the actual state.
+  const result = spawnSync('docker', ['inspect', '-f', '{{.State.Running}}', 'prism-postgres'], {
+    stdio: 'pipe',
+    encoding: 'utf8',
+  });
+  return result.status === 0 && result.stdout.trim() === 'true';
 }
 
 // matches the DATABASE_URL this script writes into backend/.env
@@ -201,8 +221,6 @@ function pgReachable() {
   const result = spawnSync('pg_isready', ['-d', DATABASE_URL], { stdio: 'pipe' });
   return result.status === 0;
 }
-
-
 
 function psqlSync(args, opts = {}) {
   if (dockerRunning()) {
@@ -221,6 +239,29 @@ function pgQuery(sql) {
 function pgExec(sql) {
   const result = psqlSync(['-c', sql], { stdio: 'pipe' });
   return result.status === 0;
+}
+
+function readEnvValue(relPath, key) {
+  const p = path.join(ROOT, relPath);
+  if (!fs.existsSync(p)) return '';
+  const m = readText(p).match(new RegExp(`^${key}=(.*)$`, 'm'));
+  const value = m ? m[1].trim() : '';
+  // an unfilled template value is not a usable secret — fall back to the
+  // generated one rather than feeding compose a literal "replace-with..."
+  return value && !isPlaceholder(value) ? value : '';
+}
+
+// Force KEY=value, overwriting whatever is there. Used only to reconcile the
+// shared JWT secret, which is worthless unless both processes hold the same one.
+function forceEnvValue(relPath, key, value) {
+  const p = path.join(ROOT, relPath);
+  if (!fs.existsSync(p)) return false;
+  const content = fs.readFileSync(p, 'utf8');
+  const re = new RegExp(`^${key}=.*$`, 'm');
+  const next = re.test(content) ? content.replace(re, `${key}=${value}`) : `${content}\n${key}=${value}\n`;
+  if (next === content) return false;
+  fs.writeFileSync(p, next);
+  return true;
 }
 
 // ─── main ───────────
@@ -268,18 +309,36 @@ async function main() {
   step('2/5', 'generating env files (JWT secrets, DATABASE_URL)');
 
   const authSecret = genSecret(64);
-  const jwtSecret = genSecret(64);
+  // If backend/.env already carries a real JWT_SECRET, the frontend must reuse
+  // it — the two are compared on every request. Generating a fresh one here
+  // would silently break auth while the script claims they match.
+  const jwtSecret = readEnvValue('backend/.env', 'JWT_SECRET') || genSecret(64);
   const pgPassword = resolvePgPassword();
+  const encKey = crypto.randomBytes(32).toString('hex');
   const dbUrl = `postgresql://prism:${pgPassword}@localhost:5432/prism`;
 
   ensureEnvFile('.env.local', '.env.example', (key) => {
     if (key === 'AUTH_SECRET') return authSecret;
     if (key === 'JWT_SECRET') return jwtSecret;
+    // only the Go backend holds the DATABASE_URL. Leaving the template
+    // placeholder here would look like a working config forever.
+    if (key === 'DATABASE_URL') return dbUrl;
     return null;
   }, 'frontend');
 
-  ensureBackendEnv(jwtSecret, pgPassword, crypto.randomBytes(32).toString('hex'));
+  ensureBackendEnv(jwtSecret, pgPassword, encKey);
   setDatabaseUrl(dbUrl);
+
+  // fillPlaceholders only touches placeholder lines, so an existing .env.local
+  // can still hold a stale/divergent JWT_SECRET. Pin both files to the same
+  // value before claiming they match.
+  forceEnvValue('.env.local', 'JWT_SECRET', jwtSecret);
+  forceEnvValue('backend/.env', 'JWT_SECRET', jwtSecret);
+
+  if (readEnvValue('.env.local', 'JWT_SECRET') !== readEnvValue('backend/.env', 'JWT_SECRET')) {
+    err('JWT_SECRET could not be reconciled across .env.local and backend/.env — set it manually');
+    process.exit(1);
+  }
 
   ok('JWT_SECRET matches across frontend + backend');
 
@@ -291,10 +350,27 @@ async function main() {
   } else if (pgReachable()) {
     ok('native postgres detected on localhost:5432 — skipping docker');
   } else {
-    // pass the generated password through so compose doesn't fall back to a
-    // committed default (and doesn't fail on the :? guard)
-    const result = exec('docker compose up -d', { env: { ...process.env, POSTGRES_PASSWORD: pgPassword } });
-    if (result === null) {
+    // compose interpolates EVERY service, not just the one being started, so
+    // all four required vars must be present or `docker compose` aborts before
+    // postgres is ever created. read them back from the env files so compose
+    // gets exactly what the app will use.
+    const composeEnv = {
+      ...process.env,
+      POSTGRES_PASSWORD: pgPassword,
+      JWT_SECRET: readEnvValue('backend/.env', 'JWT_SECRET') || jwtSecret,
+      ENCRYPTION_MASTER_KEY: readEnvValue('backend/.env', 'ENCRYPTION_MASTER_KEY') || encKey,
+      AUTH_SECRET: readEnvValue('.env.local', 'AUTH_SECRET') || authSecret,
+    };
+    // postgres only — backend/frontend in compose would fight `pnpm dev` for ports.
+    // stdio: 'ignore' on stdin matters. This runs after the wizard consumed
+    // stdin (piped answers or readline), so an inherited stdin is at EOF and
+    // compose still exits non-zero even when the container starts fine.
+    const result = spawnSync('docker', ['compose', 'up', '-d', 'postgres'], {
+      cwd: ROOT,
+      env: composeEnv,
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+    if (result.status !== 0) {
       err('docker compose failed and no native postgres on localhost:5432.');
       err('either install docker, or create the db manually:');
       console.log(`  sudo -u postgres psql -c "CREATE ROLE prism LOGIN PASSWORD '<choose-a-password>';"`);
@@ -308,7 +384,7 @@ async function main() {
       process.stdout.write('.');
       const r = spawnSync('docker', ['exec', 'prism-postgres', 'pg_isready', '-U', 'prism', '-d', 'prism'], { stdio: 'pipe' });
       if (r.status === 0) { ready = true; break; }
-      execSync('sleep 1');
+      sleepMs(1000);
     }
     console.log(ready ? ` ${GR}ready${RS}` : ` ${RD}timeout${RS}`);
     if (!ready) {

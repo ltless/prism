@@ -1,9 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { Play, Spinner, Warning, Star, Trash, Image as ImageIcon, FileVideo } from "@phosphor-icons/react";
 import { cn } from "@/core/utils/cn";
+
+// Thumbnails are generated after the upload response returns, so the first
+// fetch can 404. A few delayed retries cover that window instead of leaving a
+// permanent placeholder.
+const THUMB_RETRIES = 3;
+const THUMB_RETRY_DELAY_MS = 1500;
 
 export function MediaCardThumb({
   imageUrl, title, isVideo, priority, isDeleting, isSelected, isCut,
@@ -16,10 +22,29 @@ export function MediaCardThumb({
   isSelected: boolean;
   isCut: boolean;
 }) {
-  const [imgError, setImgError] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [prevUrl, setPrevUrl] = useState(imageUrl);
 
-  if (imgError) {
+  if (prevUrl !== imageUrl) {
+    setPrevUrl(imageUrl);
+    setImgLoaded(false);
+    setAttempt(0);
+    setFailed(false);
+  }
+
+  useEffect(() => {
+    if (!failed) return;
+    if (attempt >= THUMB_RETRIES) return;
+    const timer = setTimeout(() => {
+      setFailed(false);
+      setAttempt(a => a + 1);
+    }, THUMB_RETRY_DELAY_MS * (attempt + 1));
+    return () => clearTimeout(timer);
+  }, [failed, attempt]);
+
+  if (failed && attempt >= THUMB_RETRIES) {
     return (
       <div className="absolute inset-0 flex items-center justify-center bg-surface-bg">
         <div className="flex flex-col items-center gap-1.5">
@@ -35,14 +60,14 @@ export function MediaCardThumb({
   return (
     <>
       <Image
-        src={imageUrl}
+        src={attempt > 0 ? `${imageUrl}&r=${attempt}` : imageUrl}
         alt={title}
         fill
         priority={priority}
         loading={priority ? "eager" : "lazy"}
         decoding="async"
         sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
-        onError={() => setImgError(true)}
+        onError={() => setFailed(true)}
         onLoad={() => setImgLoaded(true)}
         className={cn(
           "pointer-events-none select-none object-cover transition-opacity duration-200",

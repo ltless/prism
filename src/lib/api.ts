@@ -2,7 +2,8 @@ import { cookies } from "next/headers";
 import type { z } from "zod";
 import { validateApiResponse } from "./apiSchemas";
 
-const GO_API_URL = process.env.GO_API_URL || "http://localhost:8080";
+/** Base URL of the Go backend. Single source — every caller imports it from here. */
+export const GO_API_URL = process.env.GO_API_URL || "http://localhost:8080";
 
 const VAULT_TOKEN_COOKIE = "vault_token";
 const VAULT_TOKEN_HEADER = "X-Vault-Token";
@@ -45,6 +46,23 @@ export async function mirrorVaultCookie(setCookie: string | null): Promise<void>
   });
 }
 
+/** Auth header from Next's cookie store, plus the vault token when present. */
+async function bridgeHeaders(): Promise<Record<string, string>> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("auth_token")?.value;
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(await vaultTokenHeader()),
+  };
+}
+
+/** Unwrap a non-2xx Go response into an Error carrying Go's message. */
+async function raiseGoError(res: Response): Promise<never> {
+  const err = await res.json().catch(() => ({ error: res.statusText }));
+  const { error, message } = err as { error?: string; message?: string };
+  throw new Error(error || message || `API error: ${res.status}`);
+}
+
 /**
  * Fetch JSON from the Go API. Pass `schema` to validate the response body at
  * the boundary (F10); without it, the old `as Promise<T>` cast behavior
@@ -67,33 +85,26 @@ export async function goFetchWithSetCookie<T = unknown>(
   options: GoFetchOptions = {},
   schema?: z.ZodType<T>,
 ): Promise<{ data: T; setCookie: string | null }> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("auth_token")?.value;
-
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-
   // new URL(), not string concat: the Vercel service binding injects a base
   // URL that may carry a trailing slash.
   const res = await fetch(new URL(path, GO_API_URL), {
     ...options,
-    headers: { ...headers, ...(await vaultTokenHeader()), ...(options.headers as Record<string, string>) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(await bridgeHeaders()),
+      ...(options.headers as Record<string, string>),
+    },
     body: options.body ? JSON.stringify(options.body) : undefined,
     cache: "no-store",
   });
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error((err as { error?: string }).error || `API error: ${res.status}`);
-  }
+  if (!res.ok) await raiseGoError(res);
 
   const data: unknown = await res.json();
-  if (schema) return { data: validateApiResponse(path, schema, data), setCookie: res.headers.get("set-cookie") };
-  return { data: data as T, setCookie: res.headers.get("set-cookie") };
+  return {
+    data: schema ? validateApiResponse(path, schema, data) : (data as T),
+    setCookie: res.headers.get("set-cookie"),
+  };
 }
 
 /** goFetch for multipart/form-data uploads — body is a FormData, never JSON. */
@@ -102,22 +113,16 @@ export async function goFetchUpload<T = unknown>(
   body: FormData,
   schema?: z.ZodType<T>,
 ): Promise<T> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("auth_token")?.value;
-
   const res = await fetch(new URL(path, GO_API_URL), {
     method: "POST",
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(await vaultTokenHeader()) },
+    // No Content-Type: the runtime sets the multipart boundary.
+    headers: await bridgeHeaders(),
     body,
     cache: "no-store",
   });
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error((err as { error?: string; message?: string }).error || (err as { message?: string }).message || `API error: ${res.status}`);
-  }
+  if (!res.ok) await raiseGoError(res);
 
   const data: unknown = await res.json();
-  if (schema) return validateApiResponse(path, schema, data);
-  return data as T;
+  return schema ? validateApiResponse(path, schema, data) : (data as T);
 }

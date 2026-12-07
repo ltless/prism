@@ -111,10 +111,8 @@ func (h *Handler) Update(c echo.Context) error {
 	}
 
 	// Vault gate: leaving the vault requires the PIN regardless of transport.
-	if body.Vault != nil && !*body.Vault {
-		if err := h.checkVaultPin(c, claims, body.Pin); err != nil {
-			return err
-		}
+	if err := h.requireVaultUnlock(c, claims, body); err != nil {
+		return err
 	}
 
 	updates := updateMapFrom(body)

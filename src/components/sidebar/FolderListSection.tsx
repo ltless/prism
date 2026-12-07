@@ -12,14 +12,14 @@ import { toast } from "sonner";
 
 interface FolderListSectionProps {
   folders: FolderType[];
-  dragOverFolderId: string | null;
-  onDragOver: (id: string | null) => void;
-  onMoveMedia: ((ids: string[], folderId: string | null) => void) | undefined;
+  /** Drag state is owned by the desktop rail; the mobile sheet omits both. */
+  dragOverFolderId?: string | null;
+  onDragOver?: (id: string | null) => void;
   /** Desktop rail is collapsed — icon only, actions live in the title menu. */
   compact?: boolean;
 }
 
-export function FolderListSection({ folders, dragOverFolderId, onDragOver, onMoveMedia, compact = false }: FolderListSectionProps) {
+export function FolderListSection({ folders, dragOverFolderId = null, onDragOver = () => {}, compact = false }: FolderListSectionProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeFolderId = searchParams.get("f");
@@ -32,19 +32,14 @@ export function FolderListSection({ folders, dragOverFolderId, onDragOver, onMov
     e.preventDefault();
     onDragOver(null);
     const data = e.dataTransfer.getData("application/prism-media-ids");
-    if (data) {
-      const ids = JSON.parse(data);
-      if (onMoveMedia) {
-        onMoveMedia(ids, folderId);
-      } else {
-        const result = await moveMediaToFolderAction(ids, folderId);
-        if (!result.success) {
-          toast.error(result.error || "Failed to move items");
-        } else {
-          toast.success(`${ids.length} items moved`);
-          router.refresh();
-        }
-      }
+    if (!data) return;
+    const ids: string[] = JSON.parse(data);
+    const result = await moveMediaToFolderAction(ids, folderId);
+    if (!result.success) {
+      toast.error(result.error || "Failed to move items");
+    } else {
+      toast.success(`${ids.length} items moved`);
+      router.refresh();
     }
   };
 

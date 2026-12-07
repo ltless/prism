@@ -1,22 +1,17 @@
-import { auth } from "@/auth";
-import { redirect } from "next/navigation";
 import { DuplicateList, DuplicateGroup } from "../../../features/media/components/DuplicateList";
 import { goFetch } from "@/lib/api";
-import { type FolderListResponse } from "@/types/goApi";
+import { getDashboardFolders } from "../folders";
 
 type DuplicatesResponse = { groups: DuplicateGroup[] };
 
 export default async function DuplicatesPage() {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/login");
-
-  const [dupRes, folderRes] = await Promise.all([
+  const [dupRes, folders] = await Promise.all([
     goFetch<DuplicatesResponse>("/api/v1/media/duplicates"),
-    goFetch<FolderListResponse>("/api/v1/folders"),
+    getDashboardFolders(),
   ]);
 
   const folderMap: Record<string, string> = {};
-  for (const f of folderRes.items ?? []) {
+  for (const f of folders) {
     folderMap[f.id] = f.name;
   }
 

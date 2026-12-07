@@ -111,6 +111,8 @@ func (h *Handler) saveEditorOverwrite(c echo.Context, claims *auth.Claims, up *e
 		h.storage.DeleteFile(claims.UserID, item.FilePath)
 	}
 
+	h.regenerateThumbnail(claims.UserID, newFilePath)
+
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"success":  true,
 		"mediaId":  item.ID,
@@ -158,6 +160,8 @@ func (h *Handler) saveEditorAsCopy(c echo.Context, claims *auth.Claims, up *edit
 		log.Printf("Create error: %v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "create failed")
 	}
+
+	h.regenerateThumbnail(claims.UserID, up.filename)
 
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"success":  true,

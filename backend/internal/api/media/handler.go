@@ -44,6 +44,18 @@ func (p *processingPool) acquire() bool {
 
 func (p *processingPool) release() { <-p.sem }
 
+// tryAcquire takes a slot without waiting. Background work that must not
+// delay a response skips its turn when the pool is saturated instead of
+// queueing behind it.
+func (p *processingPool) tryAcquire() bool {
+	select {
+	case p.sem <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
 // defaultServeConcurrency caps how many expensive decrypt+stream serves
 // (originals) one user may hold open at once. Thumbnails are plaintext and
 // exempt. Tune to actual hardware when needed.

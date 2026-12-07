@@ -6,8 +6,7 @@ import { MainContentWrapper } from "@/components/MainContentWrapper";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
-import { goFetch } from "@/lib/api";
-import { mapFolder, type FolderListResponse } from "@/types/goApi";
+import { getDashboardFolders } from "./folders";
 
 export default async function DashboardLayout({
   children,
@@ -18,8 +17,7 @@ export default async function DashboardLayout({
   if (!session?.user?.id) redirect("/login");
   if (!session.user.hasCompletedSetup) redirect("/setup");
 
-  const folderRes = await goFetch<FolderListResponse>("/api/v1/folders");
-  const allFolders = (folderRes.items ?? []).map(mapFolder);
+  const allFolders = await getDashboardFolders();
 
   // Sidebar collapsed state must come from the cookie so the server renders
   // the correct --sidebar-w on first paint (localStorage is invisible to SSR

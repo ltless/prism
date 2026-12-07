@@ -46,6 +46,9 @@ export type GoMedia = {
   [key: string]: unknown;
 };
 
+/** Every paginated media endpoint (list, search, dashboard) returns this. */
+export type GoMediaListResponse = { items: GoMedia[]; total: number };
+
 function toDateValue(v: unknown): Date | null {
   if (!v) return null;
   if (v instanceof Date) return v;

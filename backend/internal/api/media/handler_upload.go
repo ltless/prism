@@ -228,6 +228,22 @@ func (h *Handler) Upload(c echo.Context) error {
 	})
 }
 
+// regenerateThumbnail rebuilds the thumbnail after a file's bytes change in
+// place. Runs in the background under the shared processing pool; skips (and
+// logs) when the pool is saturated so the save response is never delayed.
+func (h *Handler) regenerateThumbnail(userID, mediaPath string) {
+	if !h.pool.tryAcquire() {
+		log.Printf("thumbnail regen skipped, pool saturated: %s", mediaPath)
+		return
+	}
+	go func() {
+		defer h.pool.release()
+		if err := h.storage.GenerateThumbnailForFile(userID, mediaPath); err != nil {
+			log.Printf("async thumbnail regen: %v", err)
+		}
+	}()
+}
+
 // processImageMetadataAsync generates the thumbnail and extracts EXIF off the
 // request path. Failures are logged and skipped — the media row exists and the
 // grid falls back to the placeholder until the thumbnail lands.

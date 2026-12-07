@@ -1,4 +1,7 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
+import { goFetch } from "@/lib/api";
+import { meResponseSchema } from "@/lib/apiSchemas";
 
 export interface AuthSession {
   user: {
@@ -11,20 +14,16 @@ export interface AuthSession {
   };
 }
 
-export async function auth(): Promise<AuthSession | null> {
+/**
+ * The current session, or null. Memoized per request so the dashboard layout
+ * and the page inside it do not each pay for their own /auth/me round trip.
+ */
+export const auth = cache(async (): Promise<AuthSession | null> => {
   const cookieStore = await cookies();
-  const token = cookieStore.get("auth_token")?.value;
-  if (!token) return null;
+  if (!cookieStore.get("auth_token")?.value) return null;
 
   try {
-    const apiUrl = process.env.GO_API_URL || "http://localhost:8080";
-    const res = await fetch(new URL("/api/v1/auth/me", apiUrl), {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-
-    const data = await res.json();
+    const data = await goFetch("/api/v1/auth/me", {}, meResponseSchema);
     return {
       user: {
         id: data.id,
@@ -38,4 +37,4 @@ export async function auth(): Promise<AuthSession | null> {
   } catch {
     return null;
   }
-}
+});

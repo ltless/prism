@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useEffect, useState, useRef, useCallback } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Spinner } from "@phosphor-icons/react";
 import { AnimatePresence } from "motion/react";
 import { Lightbox } from "./Lightbox";
@@ -32,7 +32,6 @@ const EMPTY_FOLDERS: FolderType[] = [];
 const EMPTY_IDS: Set<string> = new Set();
 
 export default function MediaLibrary({ initialItems, folders = EMPTY_FOLDERS, total, initialFolderId, initialFavorite, initialSmartFilter, title }: MediaLibraryProps) {
-  const router = useRouter();
   const clearSearch = useClearSearch();
   const searchParams = useSearchParams();
   const view = searchParams.get('v');
@@ -151,14 +150,6 @@ const recentSorted = useMemo(
  const itemsToDownload = displayedItems.filter((item) => selectedIds.has(item.id));
  downloadBatchAsZip(itemsToDownload);
  };
-
-  
-
- useEffect(() => {
- const handler = () => router.refresh();
- window.addEventListener('prism-ai-update', handler as EventListener);
- return () => window.removeEventListener('prism-ai-update', handler as EventListener);
- }, [router]);
 
   return (
   <div className="flex flex-col h-full w-full relative select-none overflow-hidden">

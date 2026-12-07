@@ -28,3 +28,7 @@ package-lock.json
 /.hermes/
 /.kiro/
 /skills-lock.json
+/CLAUDE.md
+/GEMINI.md
+/.cursor/
+/.windsurf/

@@ -160,7 +160,6 @@ export const CanvasRenderer = memo(forwardRef<CanvasRendererHandle, CanvasRender
       }
     };
 
-    // Load image when mediaUrl changes
     useEffect(() => {
       setLoadError(null);
       setIsLoaded(false);

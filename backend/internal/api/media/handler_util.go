@@ -19,9 +19,6 @@ func sanitizeMetadata(s string) string {
 }
 
 func parseInt(s string) int {
-	if s == "" {
-		return 0
-	}
 	n, err := strconv.Atoi(s)
 	if err != nil {
 		return 0

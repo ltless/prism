@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   RateLimitError,
   StatusPoller,
-  checkAIStatus,
   checkTranscodeStatus,
   uploadFile,
 } from "./uploadApi";
@@ -25,7 +24,6 @@ export function useUploadQueue() {
   const uploadQueueRef = useRef<File[][]>([]);
   const isProcessingRef = useRef(false);
   const processRef = useRef<() => void>(undefined);
-  const pendingMediaIdsRef = useRef<string[]>([]);
   const pendingTranscodeIdsRef = useRef<string[]>([]);
   const currentXhrRef = useRef<XMLHttpRequest | null>(null);
   const pollersRef = useRef<StatusPoller<unknown>[]>([]);
@@ -91,9 +89,6 @@ export function useUploadQueue() {
             setUploadProgress((((completed + failed) * 100) + fileProgress) / totalFiles),
           xhr => { currentXhrRef.current = xhr; },
         );
-        if (response.aiStatus === "pending" && response.mediaId) {
-          pendingMediaIdsRef.current.push(response.mediaId);
-        }
         if (response.transcodeStatus === "pending" && response.mediaId) {
           pendingTranscodeIdsRef.current.push(response.mediaId);
         }
@@ -143,10 +138,6 @@ export function useUploadQueue() {
 
     router.refresh();
 
-    if (pendingMediaIdsRef.current.length > 0) {
-      startPolling([...pendingMediaIdsRef.current], checkAIStatus, s => s.done);
-      pendingMediaIdsRef.current = [];
-    }
     if (pendingTranscodeIdsRef.current.length > 0) {
       startPolling(
         [...pendingTranscodeIdsRef.current],

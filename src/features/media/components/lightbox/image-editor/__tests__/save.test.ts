@@ -96,12 +96,3 @@ describe("save.renderFullResCanvas", () => {
     }
   });
 });
-
-describe("save.mimeExtension", () => {
-  // mimeExtension is not exported; covered indirectly via saveEditorState
-  // integration tests. Keeping this placeholder for future refactoring
-  // into a testable unit.
-  it("placeholder — mimeExtension is used inside saveEditorState", () => {
-    expect(true).toBe(true);
-  });
-});

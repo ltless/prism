@@ -3,6 +3,7 @@ package system
 import (
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -105,15 +106,9 @@ func (h *Handler) CreateLog(c echo.Context) error {
 }
 
 func parseInt(s string) int {
-	if s == "" {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
 		return 0
-	}
-	n := 0
-	for _, d := range s {
-		if d < '0' || d > '9' {
-			return 0
-		}
-		n = n*10 + int(d-'0')
 	}
 	return n
 }

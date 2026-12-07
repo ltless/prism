@@ -21,8 +21,8 @@ export function ThemePreferencesSaver() {
   if (timerRef.current) clearTimeout(timerRef.current);
   timerRef.current = setTimeout(async () => {
     try {
-      // Send ONLY theme — the server action merges partial updates, so omitting
-      // `ai` preserves the user's existing AI preferences instead of resetting them.
+      // Partial update: the server action merges, so other preference keys
+      // the user has set stay as they are.
       await updatePreferencesAction({ theme });
     } catch (err) {
       logger.warn("Theme failed to save to server", { error: String(err) });

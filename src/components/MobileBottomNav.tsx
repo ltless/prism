@@ -140,12 +140,7 @@ export function MobileBottomNav({ folders }: { folders: FolderType[] }) {
                 <div className="h-px bg-main-border/50 mx-3 my-2" />
 
                 <p className="mb-1 px-3 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-text/80">Folders</p>
-                <FolderListSection
-                  folders={folders}
-                  dragOverFolderId={null}
-                  onDragOver={() => {}}
-                  onMoveMedia={undefined}
-                />
+                <FolderListSection folders={folders} />
                 <button
                   type="button"
                   onClick={() => setShowFolderModal(true)}

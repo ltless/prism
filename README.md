@@ -16,6 +16,7 @@ two processes. one database. Next.js renders pixels and holds opinions. Go owns 
 - vault: PIN-protected server-side, 5 wrong tries → 15-min shared lockout. bcrypt, never client-side.
 - editor at `/editor`: crop/adjust/color grade + history, engine in a web worker.
 - duplicate detection via SHA-256, EXIF + palette (sanitized for the DB), video via ffmpeg (optional, like pants).
+- thumbnails are generated after the upload responds: webp decodes in Go, heic/heif and video go through ffmpeg. the grid retries a 404 for a few seconds instead of parking a blank tile forever.
 - at-rest encryption: every file on disk is AES-256-GCM under a memory-only master key. stolen backup = noise.
 
 ## how it works
@@ -44,7 +45,8 @@ cd backend && go run ./cmd/migrate-encrypt   # plaintext→encrypted, idempotent
 ## security
 
 - at-rest encryption: per-file key wrapped by `ENCRYPTION_MASTER_KEY` (memory-only, fail-closed startup). serve decrypts to a `0600` temp, shreds it on close — plaintext never survives a request. thumbnails stay plaintext by design (rebuildable).
-- auth: JWT cookie (HMAC-SHA256, HttpOnly, 7-day), bcrypt cost 10, invites constant-time, uploads magic-byte validated, rate limits per-IP. nuke = own data only, `NUKE_CONFIRMATION_TOKEN` gated.
+- auth: JWT cookie (HMAC-SHA256, HttpOnly, 7-day), bcrypt cost 10, invites constant-time, uploads magic-byte validated. nuke = own data only, `NUKE_CONFIRMATION_TOKEN` gated.
+- rate limits: `UPLOAD_RATE_LIMIT` per minute on writes. reads and transcode-status polling are exempt, otherwise a batch of videos throttles itself. per-IP only when `TRUST_PROXY` is set; behind the Next rewrite the rest is a single proxy address, so those limits are global, not per user.
 - threat model: you, curious users, attackers, and anyone who walks off with the disk or a backup (encryption = noise). not modeled: compromised servers, rogue admins.
 
 ## deployment
@@ -57,7 +59,7 @@ backup: `pg_dump` + `rsync storage/users/` — and the encryption key *separatel
 
 ## troubleshooting
 
-502s = one process died. profile/cover 404 = Go + Next on different `STORAGE_PATH`. every file 500 = wrong `ENCRYPTION_MASTER_KEY` or plaintext that dodged a migration. postgres refused = `docker compose up -d`.
+502s = one process died. profile/cover 404 = Go + Next on different `STORAGE_PATH`. every file 500 = wrong `ENCRYPTION_MASTER_KEY` or plaintext that dodged a migration. postgres refused = `docker compose up -d`. thumbnails missing on heic or video = no ffmpeg on PATH (`pnpm setup:ffmpeg`); the grid shows a placeholder until one exists.
 
 ---
 

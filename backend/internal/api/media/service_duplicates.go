@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/ltless/prism/internal/db"
 	"log"
+	"math"
 )
 
 type DuplicateGroup struct {
@@ -211,5 +212,5 @@ func cosineSim(a, b []float64) float64 {
 	if normA == 0 || normB == 0 {
 		return 0
 	}
-	return dot / (sqrt(normA) * sqrt(normB))
+	return dot / (math.Sqrt(normA) * math.Sqrt(normB))
 }

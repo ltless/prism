@@ -2,8 +2,10 @@ package media
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -288,6 +290,50 @@ func TestServeThumbnail_LegacyPlaintext(t *testing.T) {
 	}
 	if !bytes.Equal(rec.Body.Bytes(), plain) {
 		t.Fatal("legacy plaintext thumbnail not served")
+	}
+}
+
+// 1x1 lossless WebP (RIFF/WEBP, VP8L chunk). Used to prove the webp decoder is
+// registered — without the blank import image.Decode fails with
+// "unknown format" and every WebP upload permanently loses its thumbnail.
+const tinyWebP = "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="
+
+func TestGenerateThumbnail_WebP(t *testing.T) {
+	s := newTestStorage(t.TempDir())
+	data, err := base64.StdEncoding.DecodeString(tinyWebP)
+	if err != nil {
+		t.Fatalf("decode fixture: %v", err)
+	}
+	if _, format, err := image.DecodeConfig(bytes.NewReader(data)); err != nil || format != "webp" {
+		t.Fatalf("webp decoder not registered: format=%q err=%v", format, err)
+	}
+
+	if _, mediaPath, _, err := s.SaveFileFromReader("u1", bytes.NewReader(data), "pic.webp"); err != nil {
+		t.Fatalf("save: %v", err)
+	} else if err := s.GenerateThumbnailForFile("u1", mediaPath); err != nil {
+		t.Fatalf("generate webp thumbnail: %v", err)
+	}
+
+	thumbDir := s.thumbDir("u1")
+	entries, err := os.ReadDir(thumbDir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("expected one thumbnail on disk, got %d (err=%v)", len(entries), err)
+	}
+}
+
+// HEIC/HEIF have no Go decoder; they must reach ffmpeg instead of failing the
+// extension dispatch outright. The command itself may fail (no ffmpeg, or
+// garbage input), but never with "unsupported thumbnail ext".
+func TestGenerateThumbnail_HEIFRoutesToFFmpeg(t *testing.T) {
+	s := newTestStorage(t.TempDir())
+	for _, ext := range []string{".heic", ".heif"} {
+		if _, mediaPath, _, err := s.SaveFileFromReader("u1", strings.NewReader("not really heif"), "pic"+ext); err != nil {
+			t.Fatalf("save %s: %v", ext, err)
+		} else if err := s.GenerateThumbnailForFile("u1", mediaPath); err != nil {
+			if strings.Contains(err.Error(), "unsupported thumbnail ext") {
+				t.Fatalf("%s hit the unsupported-ext branch: %v", ext, err)
+			}
+		}
 	}
 }
 

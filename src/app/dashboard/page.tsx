@@ -1,7 +1,8 @@
-import { auth } from "@/auth";
 import MediaLibraryClient from "@/features/media/components/MediaLibraryClient";
+import { auth } from "@/auth";
 import { goFetch } from "@/lib/api";
-import { mapFolder, mapMedia, type FolderListResponse, type GoMedia } from "@/types/goApi";
+import { mapMedia, type GoMedia } from "@/types/goApi";
+import { getDashboardFolders } from "./folders";
 
 type PageProps = {
   searchParams: Promise<{ f?: string; page?: string; v?: string }>;
@@ -30,12 +31,11 @@ export default async function DashboardPage({ searchParams }: PageProps) {
   if (activeFolderId) params.set("folder_id", activeFolderId);
   if (isFav) params.set("is_favorite", "true");
 
-  const [dashRes, folderRes] = await Promise.all([
+  const [dashRes, allFolders] = await Promise.all([
     goFetch<DashboardResponse>(`/api/v1/media/dashboard?${params}`),
-    goFetch<FolderListResponse>("/api/v1/folders"),
+    getDashboardFolders(),
   ]);
 
-  const allFolders = (folderRes.items ?? []).map(mapFolder);
   const smartFilter = allFolders.find(f => f.id === activeFolderId)?.smartFilter;
 
   let itemsRes = dashRes;

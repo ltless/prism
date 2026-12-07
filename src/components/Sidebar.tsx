@@ -33,7 +33,7 @@ const toolItems = [
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 const ease = `width ${SIDEBAR_TRANSITION_MS}ms ${EASE} ${SIDEBAR_LABEL_MS}ms`;
 
-export function Sidebar({ folders = [], onMoveMedia }: { folders?: FolderType[]; onMoveMedia?: (ids: string[], folderId: string | null) => void }) {
+export function Sidebar({ folders = [] }: { folders?: FolderType[] }) {
   const { isCollapsed, toggleCollapsed } = useSidebar();
   const isExpanded = !isCollapsed;
 
@@ -54,7 +54,7 @@ export function Sidebar({ folders = [], onMoveMedia }: { folders?: FolderType[];
               ))}
             </div>
 
-            <SidebarFolders folders={folders} isExpanded={isExpanded} onMoveMedia={onMoveMedia} />
+            <SidebarFolders folders={folders} isExpanded={isExpanded} />
 
             <div className="mt-auto flex flex-col gap-0.5 pt-2">
               <SidebarSectionLabel label="Tools" isExpanded={isExpanded} />

@@ -1,56 +1,58 @@
 import { describe, expect, it } from "vitest";
+import { isNavActive } from "../navActive";
 
-/** Mirrors SidebarNavItem active rule. Folder views must not light up Library. */
-function isNavActive(opts: {
-  pathname: string;
-  viewParam: string | null;
-  activeFolderId: string | null;
-  itemPath: string;
-}) {
-  const itemPathBase = opts.itemPath.split("?")[0];
-  const itemView = opts.itemPath.split("v=")[1];
-  return itemView
-    ? opts.pathname === itemPathBase && opts.viewParam === itemView
-    : opts.pathname === opts.itemPath && !opts.activeFolderId && !opts.viewParam;
-}
-
-describe("sidebar nav active", () => {
+describe("isNavActive", () => {
   it("library is active only on plain /dashboard", () => {
     expect(isNavActive({
+      itemPath: "/dashboard",
       pathname: "/dashboard",
       viewParam: null,
       activeFolderId: null,
-      itemPath: "/dashboard",
     })).toBe(true);
   });
 
   it("library stays inactive inside a folder or a view", () => {
     expect(isNavActive({
+      itemPath: "/dashboard",
       pathname: "/dashboard",
       viewParam: null,
       activeFolderId: "abc",
-      itemPath: "/dashboard",
     })).toBe(false);
     expect(isNavActive({
+      itemPath: "/dashboard",
       pathname: "/dashboard",
       viewParam: "recent",
       activeFolderId: null,
-      itemPath: "/dashboard",
     })).toBe(false);
   });
 
   it("recent matches only its query", () => {
     expect(isNavActive({
+      itemPath: "/dashboard?v=recent",
       pathname: "/dashboard",
       viewParam: "recent",
       activeFolderId: null,
-      itemPath: "/dashboard?v=recent",
     })).toBe(true);
     expect(isNavActive({
+      itemPath: "/dashboard?v=recent",
       pathname: "/dashboard",
       viewParam: "favorite",
       activeFolderId: null,
-      itemPath: "/dashboard?v=recent",
+    })).toBe(false);
+  });
+
+  it("non-query paths match only their own pathname", () => {
+    expect(isNavActive({
+      itemPath: "/dashboard/vault",
+      pathname: "/dashboard/vault",
+      viewParam: null,
+      activeFolderId: null,
+    })).toBe(true);
+    expect(isNavActive({
+      itemPath: "/dashboard/vault",
+      pathname: "/dashboard",
+      viewParam: null,
+      activeFolderId: null,
     })).toBe(false);
   });
 });

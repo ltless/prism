@@ -9,7 +9,21 @@ import (
 	"sync"
 )
 
-const maxBulkMoveIDs = 500
+// maxBulkIDs caps how many media ids one bulk request may carry. Every bulk
+// endpoint enforces it through requireBulkIDs.
+const maxBulkIDs = 500
+
+// requireBulkIDs applies the shared non-empty + ceiling guard every bulk
+// endpoint needs, so the same two error responses aren't restated five times.
+func requireBulkIDs(ids []string) error {
+	if len(ids) == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "media_ids is required")
+	}
+	if len(ids) > maxBulkIDs {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("too many items (max %d)", maxBulkIDs))
+	}
+	return nil
+}
 
 func (h *Handler) BulkMove(c echo.Context) error {
 	claims, err := auth.GetClaimsOrErr(c)
@@ -24,12 +38,8 @@ func (h *Handler) BulkMove(c echo.Context) error {
 	if err := c.Bind(&body); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid body")
 	}
-
-	if len(body.MediaIDs) == 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "media_ids is required")
-	}
-	if len(body.MediaIDs) > maxBulkMoveIDs {
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("too many items (max %d)", maxBulkMoveIDs))
+	if err := requireBulkIDs(body.MediaIDs); err != nil {
+		return err
 	}
 
 	if err := h.svc.BulkMove(c.Request().Context(), claims.UserID, body.MediaIDs, body.FolderID); err != nil {
@@ -39,8 +49,6 @@ func (h *Handler) BulkMove(c echo.Context) error {
 
 	return c.JSON(http.StatusOK, map[string]bool{"success": true})
 }
-
-const maxBulkIDs = 500
 
 func (h *Handler) BulkFavorite(c echo.Context) error {
 	claims, err := auth.GetClaimsOrErr(c)
@@ -54,11 +62,8 @@ func (h *Handler) BulkFavorite(c echo.Context) error {
 	if err := c.Bind(&body); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid body")
 	}
-	if len(body.MediaIDs) == 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "media_ids is required")
-	}
-	if len(body.MediaIDs) > maxBulkIDs {
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("too many items (max %d)", maxBulkIDs))
+	if err := requireBulkIDs(body.MediaIDs); err != nil {
+		return err
 	}
 	if err := h.svc.BulkSetField(c.Request().Context(), claims.UserID, body.MediaIDs, FieldFavorite, body.IsFavorite); err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
@@ -77,11 +82,8 @@ func (h *Handler) BulkTrash(c echo.Context) error {
 	if err := c.Bind(&body); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid body")
 	}
-	if len(body.MediaIDs) == 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "media_ids is required")
-	}
-	if len(body.MediaIDs) > maxBulkIDs {
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("too many items (max %d)", maxBulkIDs))
+	if err := requireBulkIDs(body.MediaIDs); err != nil {
+		return err
 	}
 	if err := h.svc.BulkSetField(c.Request().Context(), claims.UserID, body.MediaIDs, FieldTrash, true); err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
@@ -101,11 +103,8 @@ func (h *Handler) BulkRestore(c echo.Context) error {
 	if err := c.Bind(&body); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid body")
 	}
-	if len(body.MediaIDs) == 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "media_ids is required")
-	}
-	if len(body.MediaIDs) > maxBulkIDs {
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("too many items (max %d)", maxBulkIDs))
+	if err := requireBulkIDs(body.MediaIDs); err != nil {
+		return err
 	}
 	if err := h.svc.BulkSetField(c.Request().Context(), claims.UserID, body.MediaIDs, FieldTrash, false); err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
@@ -187,11 +186,8 @@ func (h *Handler) BulkVault(c echo.Context) error {
 	if err := c.Bind(&body); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid body")
 	}
-	if len(body.MediaIDs) == 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "media_ids is required")
-	}
-	if len(body.MediaIDs) > maxBulkIDs {
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("too many items (max %d)", maxBulkIDs))
+	if err := requireBulkIDs(body.MediaIDs); err != nil {
+		return err
 	}
 	// Moving media out of the vault is a protected operation: require the
 	// vault PIN server-side (the UI lock alone is not a security boundary).

@@ -79,6 +79,23 @@ func parseFloat(s string) float64 {
 const videoThumbSeek = "1"
 
 func GenerateVideoThumbnail(inputPath, outputPath string) error {
+	// Seek 1s in so the frame is past a black intro.
+	err := runFFmpegThumbnail(inputPath, outputPath, []string{"-ss", videoThumbSeek})
+	if err == nil {
+		return nil
+	}
+	// Clips shorter than the seek point yield no frame; retry from the start.
+	return runFFmpegThumbnail(inputPath, outputPath, nil)
+}
+
+// GenerateImageThumbnailViaFFmpeg handles formats the Go stdlib cannot decode
+// (HEIC/HEIF, AVIF-in-HEIF). ffmpeg with libheif reads them; without it the
+// command fails and the caller logs it.
+func GenerateImageThumbnailViaFFmpeg(inputPath, outputPath string) error {
+	return runFFmpegThumbnail(inputPath, outputPath, nil)
+}
+
+func runFFmpegThumbnail(inputPath, outputPath string, extraArgs []string) error {
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0755); err != nil {
 		return fmt.Errorf("create thumb dir: %w", err)
 	}
@@ -87,14 +104,13 @@ func GenerateVideoThumbnail(inputPath, outputPath string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	args := []string{
-		"-i", inputPath,
-		"-ss", videoThumbSeek,
+	args := append([]string{"-i", inputPath}, extraArgs...)
+	args = append(args,
 		"-vframes", "1",
 		"-vf", "scale=400:-1",
 		"-y",
 		outputPath,
-	}
+	)
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	cmd.Stderr = nil // Suppress ffmpeg output
 

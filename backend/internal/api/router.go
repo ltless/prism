@@ -42,9 +42,16 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	// Uploads POST one request per file, so the limit must be configurable
 	// (UPLOAD_RATE_LIMIT) for large imports. Defaults stay conservative.
 	rl := appmw.NewRateLimiter(cfg.UploadRateLimit, time.Minute)
-	// Only GET /media (list) and file/thumbnail reads are high-frequency and
-	// cheap; the POST upload route stays rate-limited.
+	// Reads are cheap and high-frequency; the budget exists to bound writes.
+	// transcode-status is polled every 2-3s per pending upload/card, which by
+	// itself can consume the whole per-minute allowance for a batch of videos.
 	rl.SkipMethodPath(http.MethodGet, "/api/v1/media")
+	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/dashboard")
+	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/search")
+	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/duplicates")
+	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/count/tagged")
+	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/count/scored")
+	rl.SkipMethodPath(http.MethodPost, "/api/v1/media/batch/transcode-status")
 	rl.SkipPath("/api/v1/media/files/*")
 	e.Use(rl.Middleware())
 

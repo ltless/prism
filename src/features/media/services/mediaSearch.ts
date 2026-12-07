@@ -2,40 +2,7 @@
 
 import { goFetch } from "@/lib/api";
 import { safeAction } from "@/core/utils/action";
-import { mapMedia } from "@/types/goApi";
-
-interface GoSearchResponse {
-  items: Array<{
-    id: string;
-    title: string;
-    filePath: string;
-    mimeType: string;
-    size: number;
-    width: number | null;
-    height: number | null;
-    hash: string;
-    folderId: string | null;
-    isFavorite: boolean;
-    isTrash: boolean;
-    isVault: boolean;
-    capturedAt: number | null;
-    updatedAt: number | null;
-    createdAt: number | null;
-    metadata: string | Record<string, unknown> | null;
-    duration: number | null;
-    transcodeStatus: string | null;
-  }>;
-  total: number;
-}
-
-function parseMetadata(item: GoSearchResponse["items"][number]) {
-  return {
-    ...item,
-    metadata: typeof item.metadata === "string"
-      ? (() => { try { return JSON.parse(item.metadata); } catch { return null; } })()
-      : item.metadata,
-  };
-}
+import { mapMedia, type GoMediaListResponse } from "@/types/goApi";
 
 export async function searchMediaAction(
   query: string,
@@ -55,12 +22,11 @@ export async function searchMediaAction(
       params.set("date_to", String(new Date(filters.dateTo).getTime()));
     }
 
-    const resp = await goFetch<GoSearchResponse>(
+    const resp = await goFetch<GoMediaListResponse>(
       `/api/v1/media/search?${params.toString()}`,
     );
 
-    // Go returns metadata as a raw JSON string; parse it.
-    const items = resp.items.map(parseMetadata);
+    const items = resp.items.map(mapMedia);
 
     return { items, total: resp.total, query, mode: "keyword" as const };
   });
@@ -84,7 +50,7 @@ export async function fetchLibraryPageAction(
       params.set("minScore", String(smart.minScore));
     }
 
-    const resp = await goFetch<GoSearchResponse>(`/api/v1/media/dashboard?${params.toString()}`);
+    const resp = await goFetch<GoMediaListResponse>(`/api/v1/media/dashboard?${params.toString()}`);
     return { items: resp.items.map(mapMedia), total: resp.total };
   });
 }

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { safeAction, type ActionResult } from "@/core/utils/action";
-import { cookies } from "next/headers";
+import { goFetchUpload } from "@/lib/api";
 
 /**
  * Save the editor's canvas output as a new/overwritten media record.
@@ -30,27 +30,14 @@ export async function saveEditorStateAction(
 				throw new Error("Payload size exceeds maximum limit");
 			}
 
-			const GO_API_URL = process.env.GO_API_URL || "http://localhost:8080";
-			const cookieStore = await cookies();
-			const token = cookieStore.get("auth_token")?.value;
-
 			const body = new FormData();
 			body.append("file", imageBlob, "editor-output.png");
 			body.append("overwrite", overwriteRaw === "true" ? "true" : "false");
 
-			const res = await fetch(new URL(`/api/v1/media/${mediaId}/save-editor`, GO_API_URL), {
-				method: "POST",
-				headers: token ? { Authorization: `Bearer ${token}` } : {},
+			const result = await goFetchUpload<{ mediaId: string; filePath: string }>(
+				`/api/v1/media/${mediaId}/save-editor`,
 				body,
-				cache: "no-store",
-			});
-
-			if (!res.ok) {
-				const err = await res.json().catch(() => ({ error: res.statusText }));
-				throw new Error((err as { error?: string }).error || `API error: ${res.status}`);
-			}
-
-			const result = await res.json() as { mediaId: string; filePath: string; isNew?: boolean };
+			);
 
 			revalidatePath("/dashboard");
 			return { mediaId: result.mediaId, filePath: result.filePath };

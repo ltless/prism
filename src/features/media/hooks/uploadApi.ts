@@ -15,7 +15,6 @@ export class RateLimitError extends Error {
 export interface UploadResponse {
   success: boolean;
   mediaId?: string;
-  aiStatus?: string;
   transcodeStatus?: string;
   isDuplicate?: boolean;
   error?: string;
@@ -65,7 +64,6 @@ export function uploadFile(
   });
 }
 
-export type AIStatus = { done: boolean; hasTags: boolean };
 export type TranscodeStatus = { status: string | null; duration: number | null };
 
 async function postForStatuses<T>(url: string, ids: string[]): Promise<Record<string, T>> {
@@ -82,9 +80,6 @@ async function postForStatuses<T>(url: string, ids: string[]): Promise<Record<st
     return {};
   }
 }
-
-export const checkAIStatus = (ids: string[]) =>
-  postForStatuses<AIStatus>("/api/v1/media/batch/ai-status", ids);
 
 export const checkTranscodeStatus = (ids: string[]) =>
   postForStatuses<TranscodeStatus>("/api/v1/media/batch/transcode-status", ids);

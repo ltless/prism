@@ -39,13 +39,12 @@ const (
 )
 
 func (s *Service) BulkSetField(ctx context.Context, userID string, mediaIDs []string, field bulkField, value bool) error {
-	switch field {
-	case FieldFavorite, FieldTrash, FieldVault:
-	default:
-		// Unreachable through the public API today; a safety net for future
-		// callers, not a validation of user input.
-		return fmt.Errorf("invalid bulk field: %q", field)
+	// The value becomes a SQL identifier, so it must be one of the constants.
+	// The caller never supplies it from input; this is the last line of defense.
+	if field != FieldFavorite && field != FieldTrash && field != FieldVault {
+		return fmt.Errorf("invalid bulk field %q", string(field))
 	}
+
 	tdb, err := s.pool.Get(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("get tenant db: %w", err)

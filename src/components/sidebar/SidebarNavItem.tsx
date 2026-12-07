@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { m } from "motion/react";
 import { cn } from "@/core/utils/cn";
+import { isNavActive } from "./navActive";
 
 interface SidebarNavItemProps {
   item: {
@@ -19,12 +20,13 @@ export function SidebarNavItem({ item, isExpanded }: SidebarNavItemProps) {
   const searchParams = useSearchParams();
   const viewParam = searchParams.get("v");
   const activeFolderId = searchParams.get("f");
-  const itemPathBase = item.path.split("?")[0];
-  const itemView = item.path.split("v=")[1];
 
-  const isActive = itemView
-    ? pathname === itemPathBase && viewParam === itemView
-    : pathname === item.path && !activeFolderId && !viewParam;
+  const isActive = isNavActive({
+    itemPath: item.path,
+    pathname,
+    viewParam,
+    activeFolderId,
+  });
 
   const Icon = item.icon;
 

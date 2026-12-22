@@ -479,10 +479,19 @@ func TestHandler_DeleteFileLogged_LogsFailure(t *testing.T) {
 		t.Fatalf("save file: %v", err)
 	}
 	mediaDir := storage.MediaDir("test-user")
-	if err := os.Chmod(mediaDir, 0500); err != nil {
-		t.Fatalf("chmod read-only: %v", err)
+	// Force DeleteFile to fail portably: os.Remove rejects a non-empty
+	// directory on every OS, whereas chmod 0500 does not stop deletion on
+	// Windows.
+	victimPath := filepath.Join(mediaDir, "victim.jpg")
+	if err := os.Remove(victimPath); err != nil {
+		t.Fatalf("remove saved file: %v", err)
 	}
-	defer os.Chmod(mediaDir, 0755) //nolint:errcheck
+	if err := os.Mkdir(victimPath, 0755); err != nil {
+		t.Fatalf("mkdir victim: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(victimPath, "keep"), []byte("x"), 0644); err != nil {
+		t.Fatalf("write victim child: %v", err)
+	}
 
 	var buf bytes.Buffer
 	log.SetOutput(&buf)

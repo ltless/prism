@@ -6,13 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"math"
 	"time"
 
+	_ "golang.org/x/image/webp"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	_ "golang.org/x/image/webp"
 
 	"golang.org/x/image/draw"
 )
@@ -45,15 +46,28 @@ type ImageMetadata struct {
 }
 
 func ExtractImageMetadata(data []byte) (*ImageMetadata, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	return ExtractImageMetadataFromReader(bytes.NewReader(data))
+}
+
+// ExtractImageMetadataFromReader reads metadata straight from a seekable
+// stream (e.g. a decrypted temp file) instead of materialising the whole
+// image as a []byte in memory.
+func ExtractImageMetadataFromReader(r io.ReadSeeker) (*ImageMetadata, error) {
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("seek image: %w", err)
+	}
+	cfg, _, err := image.DecodeConfig(r)
 	if err != nil {
 		return nil, fmt.Errorf("decode image config: %w", err)
 	}
 	if err := validateImageDimensions(cfg.Width, cfg.Height); err != nil {
 		return nil, err
 	}
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("seek image: %w", err)
+	}
 
-	src, format, err := image.Decode(bytes.NewReader(data))
+	src, format, err := image.Decode(r)
 	if err != nil {
 		return nil, fmt.Errorf("decode image: %w", err)
 	}
@@ -65,7 +79,7 @@ func ExtractImageMetadata(data []byte) (*ImageMetadata, error) {
 	}
 
 	if format == "jpeg" {
-		if exif, capturedAt := parseJPEGEXIF(data); exif != nil {
+		if exif, capturedAt := parseJPEGEXIFReader(r); exif != nil {
 			meta.ExifData = exif
 			if capturedAt != nil {
 				meta.CapturedAt = capturedAt
@@ -76,6 +90,60 @@ func ExtractImageMetadata(data []byte) (*ImageMetadata, error) {
 	meta.Palette = extractPalette(src)
 
 	return meta, nil
+}
+
+// parseJPEGEXIFReader scans JPEG marker segments from r looking for an APP1
+// Exif payload, without buffering the image scan data.
+func parseJPEGEXIFReader(r io.ReadSeeker) (map[string]interface{}, *int64) {
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return nil, nil
+	}
+	var soi [2]byte
+	if _, err := io.ReadFull(r, soi[:]); err != nil || soi[0] != 0xFF || soi[1] != 0xD8 {
+		return nil, nil
+	}
+	for {
+		var markerBuf [2]byte
+		if _, err := io.ReadFull(r, markerBuf[:]); err != nil {
+			return nil, nil
+		}
+		if markerBuf[0] != 0xFF {
+			return nil, nil
+		}
+		marker := markerBuf[1]
+		for marker == 0xFF {
+			if _, err := io.ReadFull(r, markerBuf[1:]); err != nil {
+				return nil, nil
+			}
+			marker = markerBuf[1]
+		}
+		if marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7) {
+			continue
+		}
+		if marker == 0xD9 || marker == 0xDA {
+			return nil, nil
+		}
+		var lenBuf [2]byte
+		if _, err := io.ReadFull(r, lenBuf[:]); err != nil {
+			return nil, nil
+		}
+		length := int(binary.BigEndian.Uint16(lenBuf[:]))
+		if length < 2 {
+			return nil, nil
+		}
+		payloadLen := length - 2
+		if marker == 0xE1 {
+			payload := make([]byte, payloadLen)
+			if _, err := io.ReadFull(r, payload); err != nil {
+				return nil, nil
+			}
+			if len(payload) >= 6 && string(payload[:4]) == "Exif" && payload[4] == 0 && payload[5] == 0 {
+				return parseTIFF(payload[6:])
+			}
+		} else if _, err := io.CopyN(io.Discard, r, int64(payloadLen)); err != nil {
+			return nil, nil
+		}
+	}
 }
 
 func extractPalette(src image.Image) []string {
@@ -159,39 +227,6 @@ func extractPalette(src image.Image) []string {
 	return palette
 }
 
-func parseJPEGEXIF(data []byte) (map[string]interface{}, *int64) {
-	if len(data) < 4 || data[0] != 0xFF || data[1] != 0xD8 {
-		return nil, nil
-	}
-
-	pos := 2
-	for pos+1 < len(data) {
-		if data[pos] != 0xFF {
-			break
-		}
-		marker := data[pos+1]
-		if marker == 0xD8 || marker == 0xD9 || marker == 0x00 {
-			pos++
-			continue
-		}
-		if pos+3 >= len(data) {
-			break
-		}
-		length := int(data[pos+2])<<8 | int(data[pos+3])
-		if length == 0 {
-			break
-		}
-		if marker == 0xE1 && length+2 <= len(data)-pos {
-			exifBytes := data[pos+4 : pos+2+length]
-			if len(exifBytes) >= 6 && string(exifBytes[:4]) == "Exif" && exifBytes[4] == 0 && exifBytes[5] == 0 {
-				return parseTIFF(exifBytes[6:])
-			}
-		}
-		pos += 2 + length
-	}
-	return nil, nil
-}
-
 func parseTIFF(data []byte) (map[string]interface{}, *int64) {
 	if len(data) < 8 {
 		return nil, nil
@@ -219,6 +254,7 @@ func parseTIFF(data []byte) (map[string]interface{}, *int64) {
 	exif := make(map[string]interface{})
 	var capturedAt *int64
 
+	//lint:ignore S1021 recursive closure needs the declaration before assignment
 	var parseIFD func(offset int) int
 	parseIFD = func(offset int) int {
 		if offset+2 > len(data) {

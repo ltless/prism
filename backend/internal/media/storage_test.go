@@ -17,6 +17,20 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
+func TestShredAndRemove(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plain.tmp")
+	if err := os.WriteFile(path, []byte("sensitive plaintext"), 0600); err != nil {
+		t.Fatalf("write temp: %v", err)
+	}
+	ShredAndRemove(path)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected temp removed, stat err = %v", err)
+	}
+	// Removing a missing/empty path is a safe no-op.
+	ShredAndRemove(path)
+	ShredAndRemove("")
+}
+
 func TestValidateUpload_AllowedExtension(t *testing.T) {
 	s := newTestStorage(t.TempDir())
 	// Minimal JPEG bytes: SOI + APP0 marker
@@ -383,7 +397,7 @@ func TestResolveUserMediaPath_Valid(t *testing.T) {
 	}
 	mediaDir := s.mediaDir("testuser")
 	absMediaDir, _ := filepath.Abs(mediaDir)
-	if !filepath.HasPrefix(resolved, absMediaDir+string(filepath.Separator)) && resolved != absMediaDir {
+	if !containedIn(resolved, absMediaDir) {
 		t.Fatalf("resolved path %s should be under %s", resolved, absMediaDir)
 	}
 }
@@ -410,9 +424,7 @@ func TestMediaDir_TraversalUserID(t *testing.T) {
 	absDir, _ := filepath.Abs(dir)
 	safeBase, _ := filepath.Abs("/safe/base")
 	// Should not escape the base path
-	if filepath.HasPrefix(absDir, safeBase+string(filepath.Separator)) || absDir == safeBase {
-		// Acceptable — it was sanitized to stay inside base
-	} else {
+	if !containedIn(absDir, safeBase) {
 		t.Fatalf("mediaDir escaped base path: %s is not under %s", absDir, safeBase)
 	}
 }
@@ -516,10 +528,110 @@ func TestThumbDir_TraversalUserID(t *testing.T) {
 	dir := s.thumbDir("../../../etc")
 	absDir, _ := filepath.Abs(dir)
 	safeBase, _ := filepath.Abs("/safe/base")
-	if filepath.HasPrefix(absDir, safeBase+string(filepath.Separator)) || absDir == safeBase {
-		// Acceptable — it was sanitized to stay inside base
-	} else {
+	if !containedIn(absDir, safeBase) {
 		t.Fatalf("thumbDir escaped base path: %s is not under %s", absDir, safeBase)
+	}
+}
+
+func newEchoContextWithRange(rangeHeader string) (echo.Context, *httptest.ResponseRecorder) {
+	e := echo.New()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Range", rangeHeader)
+	rec := httptest.NewRecorder()
+	return e.NewContext(req, rec), rec
+}
+
+func TestServeFile_VideoRangeOnlyDecryptsRequestedChunks(t *testing.T) {
+	s := newTestStorage(t.TempDir())
+	userID := "testuser"
+	size := 2*chunkSize + 1000
+	plain := make([]byte, size)
+	for i := range plain {
+		plain[i] = byte(i * 7)
+	}
+	_, mediaPath, _, err := s.SaveFileFromReader(userID, bytes.NewReader(plain), "clip.mp4")
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	// Corrupt chunk 1 (0-based). A 206 for a chunk-0 range must still succeed,
+	// proving the server decrypts only the chunks overlapping the range.
+	raw, err := os.ReadFile(mediaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw[headerSize+chunkRecordSize+4+nonceSize] ^= 0xFF
+	if err := os.WriteFile(mediaPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c, rec := newEchoContextWithRange("bytes=1000-1999")
+	if err := s.ServeFile(c, userID, "clip.mp4"); err != nil {
+		t.Fatalf("serve range: %v", err)
+	}
+	if rec.Code != http.StatusPartialContent {
+		t.Fatalf("status = %d, want 206", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Range"); got != fmt.Sprintf("bytes 1000-1999/%d", size) {
+		t.Fatalf("Content-Range = %q", got)
+	}
+	if got := rec.Header().Get("Accept-Ranges"); got != "bytes" {
+		t.Fatalf("Accept-Ranges = %q", got)
+	}
+	if !bytes.Equal(rec.Body.Bytes(), plain[1000:2000]) {
+		t.Fatal("range body differs from stored plaintext")
+	}
+}
+
+func TestServeFile_VideoRangeClampSuffixAndInvalid(t *testing.T) {
+	s := newTestStorage(t.TempDir())
+	userID := "testuser"
+	size := chunkSize + 500
+	plain := make([]byte, size)
+	for i := range plain {
+		plain[i] = byte(i * 13)
+	}
+	if _, _, _, err := s.SaveFileFromReader(userID, bytes.NewReader(plain), "clip.mp4"); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	// End past EOF clamps to the last byte.
+	c, rec := newEchoContextWithRange(fmt.Sprintf("bytes=100-%d", size+9999))
+	if err := s.ServeFile(c, userID, "clip.mp4"); err != nil {
+		t.Fatalf("serve clamp: %v", err)
+	}
+	if rec.Code != http.StatusPartialContent {
+		t.Fatalf("clamp status = %d, want 206", rec.Code)
+	}
+	if got, want := rec.Header().Get("Content-Range"), fmt.Sprintf("bytes 100-%d/%d", size-1, size); got != want {
+		t.Fatalf("clamp Content-Range = %q, want %q", got, want)
+	}
+	if !bytes.Equal(rec.Body.Bytes(), plain[100:]) {
+		t.Fatal("clamped body differs from plaintext")
+	}
+
+	// Suffix range: last 500 bytes.
+	c, rec = newEchoContextWithRange("bytes=-500")
+	if err := s.ServeFile(c, userID, "clip.mp4"); err != nil {
+		t.Fatalf("serve suffix: %v", err)
+	}
+	if rec.Code != http.StatusPartialContent {
+		t.Fatalf("suffix status = %d, want 206", rec.Code)
+	}
+	if !bytes.Equal(rec.Body.Bytes(), plain[size-500:]) {
+		t.Fatal("suffix body differs from plaintext")
+	}
+
+	// Invalid ranges return 416.
+	for _, h := range []string{"bytes=abc", fmt.Sprintf("bytes=%d-", size), "bytes=10-5"} {
+		c, _ = newEchoContextWithRange(h)
+		err := s.ServeFile(c, userID, "clip.mp4")
+		if err == nil {
+			t.Fatalf("range %q: expected error", h)
+		}
+		he, ok := err.(*echo.HTTPError)
+		if !ok || he.Code != http.StatusRequestedRangeNotSatisfiable {
+			t.Fatalf("range %q: expected 416, got %v", h, err)
+		}
 	}
 }
 

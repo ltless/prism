@@ -107,10 +107,17 @@ func migrateFile(mk *mw.MasterKey, path string, plaintextSize int64, encrypted, 
 		return err
 	}
 	if err := tmp.Close(); err != nil {
+		src.Close()
 		os.Remove(tmpPath)
 		return err
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
+	// Windows refuses to replace a file while a handle to it is open, so the
+	// source must be closed before the atomic replace. POSIX is unaffected.
+	if err := src.Close(); err != nil {
+		os.Remove(tmpPath)
+		return err
+	}
+	if err := mw.ReplaceFile(tmpPath, path); err != nil {
 		os.Remove(tmpPath)
 		return err
 	}

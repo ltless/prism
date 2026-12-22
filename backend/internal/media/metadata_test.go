@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"hash/crc32"
+	"image"
+	"image/png"
 	"testing"
 	"time"
 )
@@ -37,6 +39,21 @@ func TestExtractImageMetadata_RejectsDecompressionBomb(t *testing.T) {
 	}
 	if err != errImageTooLarge {
 		t.Fatalf("expected errImageTooLarge, got %v", err)
+	}
+}
+
+func TestExtractImageMetadataFromReader(t *testing.T) {
+	var buf bytes.Buffer
+	src := image.NewRGBA(image.Rect(0, 0, 3, 2))
+	if err := png.Encode(&buf, src); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	meta, err := ExtractImageMetadataFromReader(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatalf("ExtractImageMetadataFromReader: %v", err)
+	}
+	if meta.Width != 3 || meta.Height != 2 {
+		t.Fatalf("dimensions = %dx%d, want 3x2", meta.Width, meta.Height)
 	}
 }
 

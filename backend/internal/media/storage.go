@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
+	_ "golang.org/x/image/webp"
 	_ "image/gif"
 	_ "image/png"
-	_ "golang.org/x/image/webp"
 
 	"golang.org/x/image/draw"
 
@@ -48,7 +48,7 @@ func containedIn(target, dir string) bool {
 	if err != nil {
 		return false
 	}
-	return rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel))
+	return rel == "." || (!filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 func (s *Storage) mediaDir(userID string) string {
@@ -119,7 +119,7 @@ func (s *Storage) SaveFileFromReader(userID string, src io.Reader, filename stri
 	}
 
 	mediaPath := filepath.Join(mediaDir, filename)
-	if err := os.Rename(tmpPath, mediaPath); err != nil {
+	if err := ReplaceFile(tmpPath, mediaPath); err != nil {
 		os.Remove(tmpPath)
 		return "", "", "", fmt.Errorf("rename file: %w", err)
 	}
@@ -214,11 +214,20 @@ type decryptedTempFile struct {
 
 func (d *decryptedTempFile) Close() error {
 	err := d.File.Close()
-	name := d.File.Name()
-	// Best-effort overwrite before unlink, so the plaintext bytes don't
-	// linger in a filesystem journal/free-list longer than necessary.
-	if fi, statErr := os.Stat(name); statErr == nil {
-		if f, openErr := os.OpenFile(name, os.O_WRONLY, 0600); openErr == nil {
+	ShredAndRemove(d.File.Name())
+	return err
+}
+
+// ShredAndRemove overwrites path with zeros before unlinking it. Best-effort:
+// failures are ignored because callers use this on cleanup paths. A partial
+// or failed overwrite still proceeds to os.Remove so no plaintext temp file is
+// left behind.
+func ShredAndRemove(path string) {
+	if path == "" {
+		return
+	}
+	if fi, statErr := os.Stat(path); statErr == nil && fi.Size() > 0 {
+		if f, openErr := os.OpenFile(path, os.O_WRONLY, 0600); openErr == nil {
 			zeros := make([]byte, 64*1024)
 			written := int64(0)
 			for written < fi.Size() {
@@ -226,32 +235,40 @@ func (d *decryptedTempFile) Close() error {
 				if fi.Size()-written < n {
 					n = fi.Size() - written
 				}
-				f.Write(zeros[:n])
-				written += n
+				w, writeErr := f.Write(zeros[:n])
+				written += int64(w)
+				if writeErr != nil || w == 0 {
+					break
+				}
 			}
 			f.Close()
 		}
 	}
-	os.Remove(name)
-	return err
+	os.Remove(path)
 }
 
 // GenerateThumbnailForFile creates the thumbnail for a stored media file,
 // dispatching by extension, then stores it with the same envelope as originals.
 // Called off the request path. Plaintext exists only in a temp file.
 func (s *Storage) GenerateThumbnailForFile(userID, mediaPath string) error {
+	decrypted, err := s.OpenDecryptedTemp(mediaPath)
+	if err != nil {
+		return fmt.Errorf("decrypt for thumbnail: %w", err)
+	}
+	defer decrypted.Close()
+	return s.GenerateThumbnailForPlaintext(userID, mediaPath, decrypted.Name())
+}
+
+// GenerateThumbnailForPlaintext creates the thumbnail using an already
+// decrypted plaintext copy (plaintextPath) of mediaPath. Lets callers that
+// also need metadata/ffprobe decrypt the file only once.
+func (s *Storage) GenerateThumbnailForPlaintext(userID, mediaPath, plaintextPath string) error {
 	ext := strings.ToLower(filepath.Ext(mediaPath))
 	hash := strings.TrimSuffix(filepath.Base(mediaPath), ext)
 	thumbDir := s.thumbDir(userID)
 	if err := os.MkdirAll(thumbDir, 0755); err != nil {
 		return fmt.Errorf("create thumb dir: %w", err)
 	}
-
-	decrypted, err := s.OpenDecryptedTemp(mediaPath)
-	if err != nil {
-		return fmt.Errorf("decrypt for thumbnail: %w", err)
-	}
-	defer decrypted.Close()
 
 	// The .jpg suffix matters: ffmpeg picks its muxer from the output
 	// extension, so a bare temp name fails every video/HEIC thumbnail.
@@ -261,7 +278,8 @@ func (s *Storage) GenerateThumbnailForFile(userID, mediaPath string) error {
 	}
 	plainPath := plain.Name()
 	plain.Close()
-	defer os.Remove(plainPath)
+	_ = os.Chmod(plainPath, 0600)
+	defer ShredAndRemove(plainPath)
 
 	imageExts := map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true}
 	videoExts := map[string]bool{".mp4": true, ".mov": true, ".webm": true}
@@ -270,11 +288,11 @@ func (s *Storage) GenerateThumbnailForFile(userID, mediaPath string) error {
 	heifExts := map[string]bool{".heic": true, ".heif": true}
 	switch {
 	case imageExts[ext]:
-		err = generateThumbnailFromFile(decrypted.Name(), plainPath)
+		err = generateThumbnailFromFile(plaintextPath, plainPath)
 	case heifExts[ext]:
-		err = GenerateImageThumbnailViaFFmpeg(decrypted.Name(), plainPath)
+		err = GenerateImageThumbnailViaFFmpeg(plaintextPath, plainPath)
 	case videoExts[ext]:
-		err = GenerateVideoThumbnail(decrypted.Name(), plainPath)
+		err = GenerateVideoThumbnail(plaintextPath, plainPath)
 	default:
 		err = fmt.Errorf("unsupported thumbnail ext: %s", ext)
 	}
@@ -306,7 +324,7 @@ func encryptFile(mk *MasterKey, srcPath, dstPath string) error {
 		os.Remove(tmpPath)
 		return err
 	}
-	if err := os.Rename(tmpPath, dstPath); err != nil {
+	if err := ReplaceFile(tmpPath, dstPath); err != nil {
 		os.Remove(tmpPath)
 		return err
 	}
@@ -398,25 +416,25 @@ func (s *Storage) ServeFile(c echo.Context, userID, filePath string) error {
 		return echo.NewHTTPError(403, "forbidden")
 	}
 
-	stat, err := os.Stat(absPath)
+	f, err := os.Open(absPath)
 	if err != nil {
-		return echo.NewHTTPError(404, "not found")
+		if os.IsNotExist(err) {
+			return echo.NewHTTPError(404, "not found")
+		}
+		return echo.NewHTTPError(500, "open failed")
 	}
+	defer f.Close()
 
-	// Decrypt to a temp plaintext copy before serving. Every serve, even a
-	// re-request of the same file, decrypts again — no plaintext cache is
-	// kept between requests. This is the deliberate speed-for-safety
-	// trade-off: nothing plaintext survives past the request.
-	decrypted, err := s.OpenDecryptedTemp(absPath)
+	// Decrypt on the fly, chunk by chunk. OpenDecryptStream validates the
+	// envelope header up front so a corrupt/legacy file fails before any
+	// response bytes are written; range requests then read only the 1 MiB
+	// chunks that overlap the requested bytes. No plaintext temp file exists
+	// at any point.
+	stream, err := s.masterKey.NewDecryptStream(f)
 	if err != nil {
 		return echo.NewHTTPError(500, "decrypt failed")
 	}
-	defer decrypted.Close()
-
-	stat, err = decrypted.Stat()
-	if err != nil {
-		return echo.NewHTTPError(500, "stat failed")
-	}
+	size := stream.Size()
 
 	ext := strings.ToLower(filepath.Ext(absPath))
 	contentType := mimeTypes[ext]
@@ -429,59 +447,78 @@ func (s *Storage) ServeFile(c echo.Context, userID, filePath string) error {
 
 	rangeHeader := c.Request().Header.Get("Range")
 	if rangeHeader != "" && strings.HasPrefix(contentType, "video/") {
-		return serveRange(c, decrypted.Name(), stat, contentType)
+		return serveRange(c, stream, contentType)
 	}
 
-	c.Response().Header().Set("Content-Length", strconv.FormatInt(stat.Size(), 10))
-	return c.File(decrypted.Name())
+	c.Response().Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	c.Response().WriteHeader(http.StatusOK)
+	if c.Request().Method == http.MethodHead {
+		return nil
+	}
+	if err := stream.WriteAll(c.Response()); err != nil {
+		return fmt.Errorf("stream decrypted file: %w", err)
+	}
+	return nil
 }
 
-func serveRange(c echo.Context, path string, stat os.FileInfo, contentType string) error {
+func serveRange(c echo.Context, stream *DecryptStream, contentType string) error {
+	size := stream.Size()
 	rangeHeader := c.Request().Header.Get("Range")
 	parts := strings.SplitN(strings.TrimPrefix(rangeHeader, "bytes="), "-", 2)
 	if len(parts) != 2 {
 		return echo.NewHTTPError(416, "invalid range")
 	}
 
-	start, err := strconv.ParseInt(parts[0], 10, 64)
-	if err != nil || start < 0 {
-		return echo.NewHTTPError(416, "invalid range")
-	}
-
-	end := stat.Size() - 1
-	if parts[1] != "" {
-		end, err = strconv.ParseInt(parts[1], 10, 64)
-		if err != nil || end >= stat.Size() {
+	var start, end int64
+	if parts[0] == "" {
+		// Suffix range: "bytes=-N" selects the final N bytes.
+		n, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil || n <= 0 || size == 0 {
 			return echo.NewHTTPError(416, "invalid range")
+		}
+		if n > size {
+			n = size
+		}
+		start, end = size-n, size-1
+	} else {
+		var err error
+		start, err = strconv.ParseInt(parts[0], 10, 64)
+		if err != nil || start < 0 || start >= size {
+			return echo.NewHTTPError(416, "invalid range")
+		}
+		end = size - 1
+		if parts[1] != "" {
+			end, err = strconv.ParseInt(parts[1], 10, 64)
+			if err != nil || end < start {
+				return echo.NewHTTPError(416, "invalid range")
+			}
+			if end >= size {
+				end = size - 1
+			}
 		}
 	}
 
-	if start > end || start >= stat.Size() {
-		return echo.NewHTTPError(416, "invalid range")
-	}
-
-	chunkSize := end - start + 1
-	f, err := os.Open(path)
-	if err != nil {
-		return echo.NewHTTPError(404, "not found")
-	}
-	defer f.Close()
-
-	if _, err := f.Seek(start, 0); err != nil {
-		return fmt.Errorf("seek file: %w", err)
-	}
-	c.Response().Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, stat.Size()))
-	c.Response().Header().Set("Content-Length", strconv.FormatInt(chunkSize, 10))
+	length := end - start + 1
+	c.Response().Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
+	c.Response().Header().Set("Content-Length", strconv.FormatInt(length, 10))
 	setMediaHeaders(c, contentType, "private, no-store")
-	c.Response().WriteHeader(206)
-
-	if _, err := io.CopyN(c.Response(), f, chunkSize); err != nil {
-		return fmt.Errorf("write range body: %w", err)
+	c.Response().WriteHeader(http.StatusPartialContent)
+	if c.Request().Method == http.MethodHead {
+		return nil
+	}
+	if err := stream.WriteRange(c.Response(), start, end); err != nil {
+		return fmt.Errorf("stream range: %w", err)
 	}
 	return nil
 }
 
 func (s *Storage) ServeThumbnail(c echo.Context, userID, filename string) error {
+	// Thumbnail names are plain basenames (<hash>.<ext>). Reject separators
+	// explicitly so Windows-style paths behave like POSIX ones and can never
+	// smuggle an absolute path past filepath.Clean/IsAbs.
+	if strings.ContainsAny(filename, `/\`) {
+		return echo.NewHTTPError(http.StatusForbidden, "forbidden")
+	}
 	ext := filepath.Ext(filename)
 	hash := strings.TrimSuffix(filename, ext)
 	thumbFilename := hash + ".jpg"
@@ -507,34 +544,28 @@ func (s *Storage) ServeThumbnail(c echo.Context, userID, filename string) error 
 		return echo.NewHTTPError(http.StatusForbidden, "forbidden")
 	}
 
-	if _, err := os.Stat(absPath); os.IsNotExist(err) {
-		return echo.NewHTTPError(http.StatusNotFound, "thumbnail not found")
+	// Thumbnails are small (<=300px JPEG), so decrypt them in memory instead
+	// of going through a plaintext temp file + shred pass on every request.
+	data, err := os.ReadFile(absPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return echo.NewHTTPError(http.StatusNotFound, "thumbnail not found")
+		}
+		return echo.NewHTTPError(http.StatusInternalServerError, "read thumbnail failed")
 	}
 
-	// Legacy thumbs written before envelope encryption still serve. New ones
-	// decrypt to a temp copy, same as originals. migrate-encrypt converts the rest.
-	if !fileIsEncrypted(absPath) {
-		setMediaHeaders(c, "image/jpeg", "private, max-age=31536000, immutable")
-		return c.File(absPath)
+	// Legacy plaintext thumbs written before envelope encryption serve as-is;
+	// migrate-encrypt converts the rest.
+	plain := data
+	if IsEncrypted(data) {
+		var buf bytes.Buffer
+		if err := s.masterKey.DecryptFromFile(&buf, bytes.NewReader(data)); err != nil {
+			return echo.NewHTTPError(http.StatusInternalServerError, "decrypt failed")
+		}
+		plain = buf.Bytes()
 	}
-	decrypted, err := s.OpenDecryptedTemp(absPath)
-	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "decrypt failed")
-	}
-	defer decrypted.Close()
 	setMediaHeaders(c, "image/jpeg", "private, max-age=31536000, immutable")
-	return c.File(decrypted.Name())
-}
-
-func fileIsEncrypted(path string) bool {
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	peek := make([]byte, 4)
-	n, _ := f.Read(peek)
-	return IsEncrypted(peek[:n])
+	return c.Blob(http.StatusOK, "image/jpeg", plain)
 }
 
 // setMediaHeaders pins the sniffed type and stops the browser treating the
@@ -564,10 +595,15 @@ func (s *Storage) ResolveUserMediaPath(userID, filePath string) (string, error) 
 	// a path inside mediaDir still resolves, but an outside path is rejected.
 	if filepath.IsAbs(cleanInput) {
 		rel, err := filepath.Rel(mediaDir, cleanInput)
-		if err != nil || strings.HasPrefix(rel, "..") {
+		if err != nil || escapesDir(rel) {
 			return "", fmt.Errorf("forbidden: path outside media dir")
 		}
 		cleanInput = rel
+	} else if strings.HasPrefix(cleanInput, "/") || strings.HasPrefix(cleanInput, `\`) || filepath.VolumeName(cleanInput) != "" {
+		// Windows treats "/etc/passwd" as root-relative rather than absolute,
+		// so filepath.IsAbs misses it. Reject rooted/drive-qualified paths
+		// that did not resolve via the absolute-path branch above.
+		return "", fmt.Errorf("forbidden: path outside media dir")
 	}
 
 	absPath, err := filepath.Abs(filepath.Join(mediaDir, cleanInput))
@@ -586,6 +622,17 @@ func (s *Storage) ResolveUserMediaPath(userID, filePath string) (string, error) 
 		return "", fmt.Errorf("forbidden: path outside media dir")
 	}
 	return absPath, nil
+}
+
+// escapesDir reports whether a filepath.Rel result climbs out of dir.
+func escapesDir(rel string) bool {
+	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel)
+}
+
+// MimeTypeForExt returns the content type for a validated upload extension,
+// or "" when the extension is unknown.
+func MimeTypeForExt(ext string) string {
+	return mimeTypes[strings.ToLower(ext)]
 }
 
 // mimeTypes maps file extensions to content types for ServeFile.
@@ -657,8 +704,7 @@ func (s *Storage) ValidateUpload(data []byte, ext string) error {
 			if len(data) < 12 {
 				return fmt.Errorf("file too small to validate")
 			}
-			brand := string(data[8:12])
-			if !heifBrands[brand] {
+			if !heifBrands[string(data[8:12])] {
 				return fmt.Errorf("file content does not match extension %s", ext)
 			}
 		}

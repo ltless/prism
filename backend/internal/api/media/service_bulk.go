@@ -60,6 +60,9 @@ func (s *Service) BulkSetField(ctx context.Context, userID string, mediaIDs []st
 	}
 	query := fmt.Sprintf("UPDATE media SET %s = $1, updated_at = $2 WHERE user_id = $3 AND id IN (%s)", string(field), strings.Join(placeholders, ","))
 	_, err = tdb.Exec(ctx, query, args...)
+	if err == nil && field == FieldVault {
+		s.invalidateVaultCache(userID)
+	}
 	return err
 }
 
@@ -96,6 +99,7 @@ func (s *Service) EmptyTrash(ctx context.Context, userID string) ([]TrashedItem,
 	if _, err := tdb.Exec(ctx, "DELETE FROM media WHERE user_id = $1 AND is_trash = TRUE", userID); err != nil {
 		return nil, fmt.Errorf("delete trashed: %w", err)
 	}
+	s.invalidateVaultCache(userID)
 
 	return items, nil
 }
@@ -130,7 +134,11 @@ func (s *Service) ResolveDuplicate(ctx context.Context, userID, keepID string, d
 		return fmt.Errorf("update kept: %w", err)
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit duplicate resolution: %w", err)
+	}
+	s.invalidateVaultCache(userID)
+	return nil
 }
 
 func (s *Service) DeleteAll(ctx context.Context, userID string) ([]TrashedItem, error) {
@@ -161,6 +169,7 @@ func (s *Service) DeleteAll(ctx context.Context, userID string) ([]TrashedItem, 
 	if _, err := tdb.Exec(ctx, "DELETE FROM media WHERE user_id = $1", userID); err != nil {
 		return nil, fmt.Errorf("delete all media: %w", err)
 	}
+	s.invalidateVaultCache(userID)
 
 	return items, nil
 }
@@ -206,6 +215,7 @@ func (s *Service) AutoCleanup(ctx context.Context, userID string, olderThan *int
 	if _, err := tdb.Exec(ctx, deleteQuery, deleteArgs...); err != nil {
 		return nil, fmt.Errorf("delete trashed: %w", err)
 	}
+	s.invalidateVaultCache(userID)
 
 	return items, nil
 }

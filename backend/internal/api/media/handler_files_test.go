@@ -8,8 +8,11 @@ import (
 func TestServeLimiter_BoundsPerUser(t *testing.T) {
 	l := newServeLimiter(2)
 
-	if !l.tryAcquire("u1") || !l.tryAcquire("u1") {
-		t.Fatal("first two acquires must succeed")
+	if !l.tryAcquire("u1") {
+		t.Fatal("first acquire must succeed")
+	}
+	if !l.tryAcquire("u1") {
+		t.Fatal("second acquire must succeed")
 	}
 	if l.tryAcquire("u1") {
 		t.Fatal("third concurrent acquire must be rejected")

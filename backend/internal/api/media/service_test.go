@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ltless/prism/internal/db"
 	"github.com/ltless/prism/internal/dbtest"
@@ -450,10 +451,13 @@ func TestService_SanitizeTitle(t *testing.T) {
 		expected string
 	}{
 		{"Hello World", "Hello World"},
-		{"<script>alert(1)</script>", "&lt;script&gt;alert(1)&lt;/script&gt;"},
-		{"Foo & Bar", "Foo &amp; Bar"},
-		{"\"quote\" 'test'", "&quot;quote&quot; &#39;test&#39;"},
-		{"<b>bold</b>", "&lt;b&gt;bold&lt;/b&gt;"},
+		// No HTML escaping: React escapes on render, so entities here would
+		// show up literally ("Tom &amp; Jerry") in the UI.
+		{"<script>alert(1)</script>", "<script>alert(1)</script>"},
+		{"Foo & Bar", "Foo & Bar"},
+		{"\"quote\" 'test'", "\"quote\" 'test'"},
+		{"  padded title  ", "padded title"},
+		{"bad\x00\x1f\x7fchars", "badchars"},
 	}
 	for _, tt := range tests {
 		got := sanitizeTitle(tt.input)
@@ -470,8 +474,8 @@ func TestService_SanitizeTitle_Applied(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if item.Title != "&lt;script&gt;alert(1)&lt;/script&gt;" {
-		t.Fatalf("expected sanitized title, got: %s", item.Title)
+	if item.Title != "<script>alert(1)</script>" {
+		t.Fatalf("expected raw (unescaped) title, got: %s", item.Title)
 	}
 }
 
@@ -953,5 +957,70 @@ func TestService_IncludeVaultGates(t *testing.T) {
 	}
 	if len(gu.Groups) != 1 || len(gu.Groups[0].Items) != 3 {
 		t.Fatalf("duplicates unlocked: expected one group of 3, got %d groups", len(gu.Groups))
+	}
+}
+
+func TestService_IsVaultHash_CacheAndInvalidation(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+
+	item, _, err := svc.Create(ctx, "test-user", "", "vh1.jpg", "VH", "image/jpeg", "vh1", 10, nil, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	got, err := svc.IsVaultHash(ctx, "test-user", "vh1")
+	if err != nil || got {
+		t.Fatalf("initial IsVaultHash = (%v, %v), want (false, nil)", got, err)
+	}
+
+	// Change the row behind the service's back; the cached answer should
+	// still be served within the TTL.
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	if _, err := tdb.Exec(ctx, "UPDATE media SET is_vault = TRUE WHERE user_id = $1 AND id = $2", "test-user", item.ID); err != nil {
+		t.Fatalf("direct update: %v", err)
+	}
+	tdb.Close()
+
+	got, err = svc.IsVaultHash(ctx, "test-user", "vh1")
+	if err != nil || got {
+		t.Fatalf("cached IsVaultHash = (%v, %v), want (false, nil)", got, err)
+	}
+
+	// A service mutation invalidates the cache immediately.
+	if err := svc.BulkSetField(ctx, "test-user", []string{item.ID}, FieldVault, true); err != nil {
+		t.Fatalf("BulkSetField true: %v", err)
+	}
+	got, err = svc.IsVaultHash(ctx, "test-user", "vh1")
+	if err != nil || !got {
+		t.Fatalf("after vault update IsVaultHash = (%v, %v), want (true, nil)", got, err)
+	}
+
+	if err := svc.BulkSetField(ctx, "test-user", []string{item.ID}, FieldVault, false); err != nil {
+		t.Fatalf("BulkSetField false: %v", err)
+	}
+	got, err = svc.IsVaultHash(ctx, "test-user", "vh1")
+	if err != nil || got {
+		t.Fatalf("after unvault IsVaultHash = (%v, %v), want (false, nil)", got, err)
+	}
+
+	// Expired entries are refreshed from the DB.
+	svc.vaultMu.Lock()
+	entry := svc.vaultCache["test-user\x00vh1"]
+	entry.expiresAt = time.Now().Add(-time.Second)
+	svc.vaultCache["test-user\x00vh1"] = entry
+	svc.vaultMu.Unlock()
+	tdb, _ = pool.Get(ctx, "test-user")
+	if _, err := tdb.Exec(ctx, "UPDATE media SET is_vault = TRUE WHERE user_id = $1 AND id = $2", "test-user", item.ID); err != nil {
+		t.Fatalf("direct update 2: %v", err)
+	}
+	tdb.Close()
+	got, err = svc.IsVaultHash(ctx, "test-user", "vh1")
+	if err != nil || !got {
+		t.Fatalf("after expiry IsVaultHash = (%v, %v), want (true, nil)", got, err)
 	}
 }

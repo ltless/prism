@@ -53,7 +53,6 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/count/scored")
 	rl.SkipMethodPath(http.MethodPost, "/api/v1/media/batch/transcode-status")
 	rl.SkipPath("/api/v1/media/files/*")
-	e.Use(rl.Middleware())
 
 	authSvc := auth.NewService(global.DB, jwt, cfg.InviteCode, cfg.RequireInvite)
 	authSvc.SetClaimsValidator()
@@ -88,6 +87,9 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 
 	protected := api.Group("")
 	protected.Use(jwt.Middleware)
+	// Apply the main rate limiter after JWT so it can budget per authenticated
+	// user rather than per IP address (same-NAT users no longer share a quota).
+	protected.Use(rl.Middleware())
 	protected.GET("/auth/me", authH.Me)
 	protected.POST("/auth/change-password", authH.ChangePassword)
 

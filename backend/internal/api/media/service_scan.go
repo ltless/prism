@@ -51,7 +51,7 @@ func scanMediaPageWithTotal(ctx context.Context, tdb *db.TenantDB, query, totalC
 	var items []MediaItem
 	var total int
 	for rows.Next() {
-		item, t, err := scanMediaItemWithTotal(rows, totalCol)
+		item, t, err := scanMediaItemWithTotal(rows)
 		if err != nil {
 			return nil, 0, fmt.Errorf("scan media: %w", err)
 		}
@@ -71,59 +71,69 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanMediaItemRow(row rowScanner) (*MediaItem, error) {
-	var item MediaItem
+// scanMediaItemDest builds the shared column destination list for a MediaItem
+// plus a finalize closure that copies scanned nullable values into the struct.
+// Returning destinations + finalizer lets row and row+total scanners share one
+// column order and one assignment block.
+func scanMediaItemDest(item *MediaItem) ([]any, func()) {
 	var fav, trashBool, vaultBool bool
 	var capturedAt, updatedAt, createdAt sql.NullInt64
 	var meta, transcodeStatus sql.NullString
 	var width, height, duration sql.NullInt64
 	var folderID sql.NullString
 
-	err := row.Scan(
+	dest := []any{
 		&item.ID, &item.Title, &item.FilePath, &item.MimeType, &item.Size,
 		&width, &height, &item.Hash,
 		&folderID, &fav, &trashBool, &vaultBool,
 		&capturedAt, &updatedAt, &createdAt,
 		&meta, &duration, &transcodeStatus,
-	)
-	if err != nil {
+	}
+	finalize := func() {
+		item.IsFavorite = fav
+		item.IsTrash = trashBool
+		item.IsVault = vaultBool
+		if folderID.Valid {
+			item.FolderID = &folderID.String
+		}
+		if capturedAt.Valid {
+			item.CapturedAt = &capturedAt.Int64
+		}
+		if updatedAt.Valid {
+			item.UpdatedAt = &updatedAt.Int64
+		}
+		if createdAt.Valid {
+			item.CreatedAt = &createdAt.Int64
+		}
+		if meta.Valid {
+			item.Metadata = &meta.String
+		}
+		if width.Valid {
+			w := int(width.Int64)
+			item.Width = &w
+		}
+		if height.Valid {
+			h := int(height.Int64)
+			item.Height = &h
+		}
+		if duration.Valid {
+			d := int(duration.Int64)
+			item.Duration = &d
+		}
+		if transcodeStatus.Valid {
+			item.TranscodeStatus = &transcodeStatus.String
+		}
+	}
+	return dest, finalize
+}
+
+func scanMediaItemRow(row rowScanner) (*MediaItem, error) {
+	var item MediaItem
+	dest, finalize := scanMediaItemDest(&item)
+	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
-
-	item.IsFavorite = fav
-	item.IsTrash = trashBool
-	item.IsVault = vaultBool
-	if folderID.Valid {
-		item.FolderID = &folderID.String
-	}
-	if capturedAt.Valid {
-		item.CapturedAt = &capturedAt.Int64
-	}
-	if updatedAt.Valid {
-		item.UpdatedAt = &updatedAt.Int64
-	}
-	if createdAt.Valid {
-		item.CreatedAt = &createdAt.Int64
-	}
-	if meta.Valid {
-		item.Metadata = &meta.String
-	}
-	if width.Valid {
-		w := int(width.Int64)
-		item.Width = &w
-	}
-	if height.Valid {
-		h := int(height.Int64)
-		item.Height = &h
-	}
-	if duration.Valid {
-		d := int(duration.Int64)
-		item.Duration = &d
-	}
-	if transcodeStatus.Valid {
-		item.TranscodeStatus = &transcodeStatus.String
-	}
-
+	finalize()
 	return &item, nil
 }
 
@@ -132,62 +142,16 @@ func scanMediaItem(rows *sql.Rows) (*MediaItem, error) {
 }
 
 // scanMediaItemWithTotal scans a row that carries an extra trailing COUNT(*)
-// OVER() column (aliased totalCol) — see List.
-func scanMediaItemWithTotal(rows *sql.Rows, totalCol string) (*MediaItem, int, error) {
+// OVER() column — see List.
+func scanMediaItemWithTotal(rows *sql.Rows) (*MediaItem, int, error) {
 	var item MediaItem
-	var fav, trashBool, vaultBool bool
-	var capturedAt, updatedAt, createdAt sql.NullInt64
-	var meta, transcodeStatus sql.NullString
-	var width, height, duration sql.NullInt64
-	var folderID sql.NullString
 	var total int
-
-	err := rows.Scan(
-		&item.ID, &item.Title, &item.FilePath, &item.MimeType, &item.Size,
-		&width, &height, &item.Hash,
-		&folderID, &fav, &trashBool, &vaultBool,
-		&capturedAt, &updatedAt, &createdAt,
-		&meta, &duration, &transcodeStatus,
-		&total,
-	)
-	if err != nil {
+	dest, finalize := scanMediaItemDest(&item)
+	dest = append(dest, &total)
+	if err := rows.Scan(dest...); err != nil {
 		return nil, 0, err
 	}
-
-	item.IsFavorite = fav
-	item.IsTrash = trashBool
-	item.IsVault = vaultBool
-	if folderID.Valid {
-		item.FolderID = &folderID.String
-	}
-	if capturedAt.Valid {
-		item.CapturedAt = &capturedAt.Int64
-	}
-	if updatedAt.Valid {
-		item.UpdatedAt = &updatedAt.Int64
-	}
-	if createdAt.Valid {
-		item.CreatedAt = &createdAt.Int64
-	}
-	if meta.Valid {
-		item.Metadata = &meta.String
-	}
-	if width.Valid {
-		w := int(width.Int64)
-		item.Width = &w
-	}
-	if height.Valid {
-		h := int(height.Int64)
-		item.Height = &h
-	}
-	if duration.Valid {
-		d := int(duration.Int64)
-		item.Duration = &d
-	}
-	if transcodeStatus.Valid {
-		item.TranscodeStatus = &transcodeStatus.String
-	}
-
+	finalize()
 	return &item, total, nil
 }
 

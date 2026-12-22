@@ -116,6 +116,59 @@ func TestRateLimiter_PollRouteExemptButUploadLimited(t *testing.T) {
 	}
 }
 
+type fakeClaims struct{ userID string }
+
+func (f *fakeClaims) AuthUserID() string { return f.userID }
+
+// Authenticated requests are budgeted per user, not per IP: two users behind
+// the same NAT get independent quotas, and one user rotating IPs stays capped.
+func TestRateLimiter_KeysByUserWhenAuthenticated(t *testing.T) {
+	rl := NewRateLimiter(1, time.Minute)
+	defer rl.Close()
+
+	e := echo.New()
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			if u := c.Request().Header.Get("X-Test-User"); u != "" {
+				c.Set("user_claims", &fakeClaims{userID: u})
+			}
+			return next(c)
+		}
+	})
+	e.Use(rl.Middleware())
+	e.POST("/api/v1/media", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+
+	hit := func(ip, user string) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/media", nil)
+		req.RemoteAddr = ip + ":1234"
+		if user != "" {
+			req.Header.Set("X-Test-User", user)
+		}
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	if code := hit("1.1.1.1", "alice"); code != http.StatusOK {
+		t.Fatalf("alice first request expected 200, got %d", code)
+	}
+	// Same user from another IP is still limited.
+	if code := hit("2.2.2.2", "alice"); code != http.StatusTooManyRequests {
+		t.Fatalf("alice second request from new IP expected 429, got %d", code)
+	}
+	// Different user behind the same IP has their own budget.
+	if code := hit("1.1.1.1", "bob"); code != http.StatusOK {
+		t.Fatalf("bob same IP expected 200, got %d", code)
+	}
+	// Anonymous callers still key by IP.
+	if code := hit("3.3.3.3", ""); code != http.StatusOK {
+		t.Fatalf("anon first request expected 200, got %d", code)
+	}
+	if code := hit("3.3.3.3", ""); code != http.StatusTooManyRequests {
+		t.Fatalf("anon second request expected 429, got %d", code)
+	}
+}
+
 // F11: at key capacity the limiter must evict the OLDEST-seen key, not a
 // random map-order one — random eviction can reset a currently-limited
 // attacker's counter mid-attack.

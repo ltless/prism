@@ -10,15 +10,13 @@ import (
 )
 
 type Config struct {
-	Port                       string
-	JWTSecret                  string
-	JWTDuration                string
-	GlobalDB                   string
-	DatabaseURL                string // PostgreSQL connection string (migration target)
-	StoragePath                string
-	ModelsPath                 string
-	CORSOrigin                 string
-	TrustProxy                 bool
+	Port        string
+	JWTSecret   string
+	JWTDuration string
+	DatabaseURL string // PostgreSQL connection string (migration target)
+	StoragePath string
+	CORSOrigin  string
+	TrustProxy  bool
 	// CookieSecure forces the Secure flag on auth and vault cookies. Set when
 	// TLS terminates at a proxy: Echo then sees http and would otherwise omit it.
 	CookieSecure               bool
@@ -55,13 +53,11 @@ func Load() (*Config, error) {
 		Port:        getEnv("PORT", "8080"),
 		JWTSecret:   jwtSecret,
 		JWTDuration: getEnv("JWT_DURATION", "168h"),
-		GlobalDB:    getEnv("GLOBAL_DB_PATH", "../prism.db"),
 		// No committed default: DATABASE_URL must come from backend/.env or
 		// the environment. Failing later with "DATABASE_URL not set" beats
 		// silently connecting with a known password.
 		DatabaseURL:                os.Getenv("DATABASE_URL"),
 		StoragePath:                getEnv("STORAGE_PATH", "../storage/users"),
-		ModelsPath:                 getEnv("MODELS_PATH", "../storage/models"),
 		CORSOrigin:                 getEnv("CORS_ORIGIN", "http://localhost:3000"),
 		TrustProxy:                 getEnv("TRUST_PROXY", "false") == "true",
 		CookieSecure:               getEnv("COOKIE_SECURE", "false") == "true",

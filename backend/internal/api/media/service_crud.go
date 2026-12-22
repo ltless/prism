@@ -78,25 +78,20 @@ func (s *Service) Get(ctx context.Context, userID, id string) (*MediaItem, error
 	return item, nil
 }
 
+// sanitizeTitle trims surrounding whitespace and strips control characters.
+// It deliberately does NOT HTML-escape: titles are rendered as text by React,
+// which escapes them on render, so storing entities would double-escape
+// titles like "Tom & Jerry" into a literal "Tom &amp; Jerry" on screen.
 func sanitizeTitle(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
-		if r == '<' {
-			b.WriteString("&lt;")
-		} else if r == '>' {
-			b.WriteString("&gt;")
-		} else if r == '&' {
-			b.WriteString("&amp;")
-		} else if r == '"' {
-			b.WriteString("&quot;")
-		} else if r == '\'' {
-			b.WriteString("&#39;")
-		} else {
-			b.WriteRune(r)
+		if r < 0x20 || r == 0x7f {
+			continue
 		}
+		b.WriteRune(r)
 	}
-	return b.String()
+	return strings.TrimSpace(b.String())
 }
 
 // mediaExecer is the shared Exec surface of *db.TenantDB and *sql.Tx, so the
@@ -258,6 +253,10 @@ func (s *Service) SaveEditorOverwrite(ctx context.Context, userID, mediaID, file
 		`UPDATE media SET file_path = $1, hash = $2, width = $3, height = $4, size = $5, mime_type = $6, metadata = $7, updated_at = $8 WHERE user_id = $9 AND id = $10`,
 		filePath, hash, width, height, size, mimeType, metadata, now, userID, mediaID,
 	)
+	if err == nil {
+		// The file's hash changed, so any cached vault hash answer is stale.
+		s.invalidateVaultCache(userID)
+	}
 	return err
 }
 
@@ -291,6 +290,11 @@ func (s *Service) Update(ctx context.Context, userID, id string, updates map[str
 		strings.Join(setClauses, ", "), len(args)+1, len(args)+2)
 	args = append(args, userID, id)
 	_, err = tdb.Exec(ctx, query, args...)
+	if err == nil {
+		if _, vaultChanged := updates["is_vault"]; vaultChanged {
+			s.invalidateVaultCache(userID)
+		}
+	}
 	return err
 }
 
@@ -314,7 +318,7 @@ func (s *Service) Delete(ctx context.Context, userID, id string) (*MediaItem, er
 	if rowsAffected == 0 {
 		return nil, fmt.Errorf("media not found")
 	}
-
+	s.invalidateVaultCache(userID)
 	return item, nil
 }
 
@@ -363,5 +367,10 @@ func (s *Service) UpdateByHash(ctx context.Context, userID, hash string, updates
 		strings.Join(setClauses, ", "), len(args)+1, len(args)+2)
 	args = append(args, userID, id)
 	_, err = tdb.Exec(ctx, query, args...)
+	if err == nil {
+		if _, vaultChanged := updates["is_vault"]; vaultChanged {
+			s.invalidateVaultCache(userID)
+		}
+	}
 	return err
 }

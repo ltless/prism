@@ -54,17 +54,23 @@ func (h *Handler) streamUploadToTemp(file multipart.File, header *multipart.File
 		return nil, echo.NewHTTPError(http.StatusInternalServerError, "temp file failed")
 	}
 	tmpPath := tmp.Name()
+	// 0600: the temp file holds plaintext upload bytes until encrypted storage.
+	if err := tmp.Chmod(0600); err != nil {
+		tmp.Close()
+		mw.ShredAndRemove(tmpPath)
+		return nil, echo.NewHTTPError(http.StatusInternalServerError, "temp file failed")
+	}
 
 	hasher := sha256.New()
 	size, err := io.Copy(tmp, io.TeeReader(io.MultiReader(bytes.NewReader(head), io.LimitReader(file, maxUploadSize+1-int64(n))), hasher))
 	if err != nil {
 		tmp.Close()
-		os.Remove(tmpPath)
+		mw.ShredAndRemove(tmpPath)
 		return nil, echo.NewHTTPError(http.StatusInternalServerError, "save failed")
 	}
 	tmp.Close()
 	if size > maxUploadSize {
-		os.Remove(tmpPath)
+		mw.ShredAndRemove(tmpPath)
 		return nil, echo.NewHTTPError(http.StatusRequestEntityTooLarge, "file too large (max 200MB)")
 	}
 
@@ -102,17 +108,21 @@ func (h *Handler) storeUploadFile(userID string, up *streamedUpload) (string, er
 }
 
 // uploadMeta derives the stored mimeType, display title and video flag from
-// the multipart header.
-func uploadMeta(header *multipart.FileHeader) (mimeType, title string, isVideo bool) {
-	mimeType = header.Header.Get("Content-Type")
+// the file extension. The extension has already been validated against magic
+// bytes by streamUploadToTemp (ValidateUpload), so it is trustworthy; the
+// client-supplied multipart Content-Type is intentionally ignored because an
+// attacker can send an .mp4 as image/jpeg and get the wrong mimeType/isVideo.
+func uploadMeta(filename string) (mimeType, title string, isVideo bool) {
+	ext := strings.ToLower(filepath.Ext(filename))
+	mimeType = mw.MimeTypeForExt(ext)
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
 	}
-	title = strings.TrimSuffix(header.Filename, filepath.Ext(header.Filename))
+	title = strings.TrimSuffix(filename, filepath.Ext(filename))
 	if title == "" {
-		title = header.Filename
+		title = filename
 	}
-	isVideo = len(mimeType) >= 5 && mimeType[:5] == "video"
+	isVideo = strings.HasPrefix(mimeType, "video/")
 	return mimeType, title, isVideo
 }
 
@@ -166,7 +176,9 @@ func (h *Handler) Upload(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(up.tmpPath)
+	defer mw.ShredAndRemove(up.tmpPath)
+
+	mimeType, title, isVideo := uploadMeta(header.Filename)
 
 	// Skip the write entirely if the hash is already in the DB. The UNIQUE
 	// constraint on hash is the final authority; this is an optimisation that
@@ -178,15 +190,13 @@ func (h *Handler) Upload(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
 	}
 	if exists {
-		return c.JSON(http.StatusOK, duplicateUploadResponse(up, false))
+		return c.JSON(http.StatusOK, duplicateUploadResponse(up, isVideo))
 	}
 
 	mediaPath, err := h.storeUploadFile(claims.UserID, up)
 	if err != nil {
 		return err
 	}
-
-	mimeType, title, isVideo := uploadMeta(header)
 
 	// ponytail: EXIF + thumbnail generation moved off the request path — the
 	// client already tolerates late metadata (UI polls / refreshes, thumbnail
@@ -245,13 +255,10 @@ func (h *Handler) regenerateThumbnail(userID, mediaPath string) {
 }
 
 // processImageMetadataAsync generates the thumbnail and extracts EXIF off the
-// request path. Failures are logged and skipped — the media row exists and the
+// request path. The encrypted file is decrypted to one temp copy that both
+// steps share. Failures are logged and skipped — the media row exists and the
 // grid falls back to the placeholder until the thumbnail lands.
 func (h *Handler) processImageMetadataAsync(userID, mediaID, mediaPath string) {
-	if err := h.storage.GenerateThumbnailForFile(userID, mediaPath); err != nil {
-		log.Printf("async thumbnail: %v", err)
-	}
-
 	decrypted, err := h.storage.OpenDecryptedTemp(mediaPath)
 	if err != nil {
 		log.Printf("async metadata decrypt: %v", err)
@@ -259,12 +266,11 @@ func (h *Handler) processImageMetadataAsync(userID, mediaID, mediaPath string) {
 	}
 	defer decrypted.Close()
 
-	data, err := io.ReadAll(decrypted)
-	if err != nil {
-		log.Printf("async metadata read: %v", err)
-		return
+	if err := h.storage.GenerateThumbnailForPlaintext(userID, mediaPath, decrypted.Name()); err != nil {
+		log.Printf("async thumbnail: %v", err)
 	}
-	meta, err := mw.ExtractImageMetadata(data)
+
+	meta, err := mw.ExtractImageMetadataFromReader(decrypted)
 	if err != nil {
 		log.Printf("async metadata extract: %v", err)
 		return
@@ -297,12 +303,9 @@ func (h *Handler) processImageMetadataAsync(userID, mediaID, mediaPath string) {
 }
 
 // processVideoMetadataAsync extracts video metadata + thumbnail, then marks the
-// transcode queue status via the existing Update path.
+// transcode queue status via the existing Update path. The plaintext temp is
+// decrypted once and shared by thumbnail generation and ffprobe.
 func (h *Handler) processVideoMetadataAsync(userID, mediaID, mediaPath string) {
-	if err := h.storage.GenerateThumbnailForFile(userID, mediaPath); err != nil {
-		log.Printf("async video thumbnail: %v", err)
-	}
-
 	updates := map[string]interface{}{}
 	decrypted, err := h.storage.OpenDecryptedTemp(mediaPath)
 	if err != nil {
@@ -310,6 +313,9 @@ func (h *Handler) processVideoMetadataAsync(userID, mediaID, mediaPath string) {
 		// same behaviour as an ffprobe failure on the plaintext path.
 		log.Printf("async video metadata decrypt: %v", err)
 	} else {
+		if err := h.storage.GenerateThumbnailForPlaintext(userID, mediaPath, decrypted.Name()); err != nil {
+			log.Printf("async video thumbnail: %v", err)
+		}
 		meta, err := mw.ExtractVideoMetadata(decrypted.Name())
 		if err == nil && meta.Width > 0 && meta.Height > 0 {
 			updates["width"] = meta.Width

@@ -5,6 +5,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
+	"runtime"
 	"testing"
 
 	"github.com/labstack/echo/v4"
@@ -34,6 +35,31 @@ func sparseMultipartFile(t *testing.T, size int64) multipart.File {
 		t.Fatalf("seek: %v", err)
 	}
 	return f
+}
+
+// uploadMeta must classify by trusted extension, never by the spoofable
+// multipart Content-Type header.
+func TestUploadMeta(t *testing.T) {
+	cases := []struct {
+		filename string
+		mime     string
+		title    string
+		isVideo  bool
+	}{
+		{"clip.mp4", "video/mp4", "clip", true},
+		{"MOVIE.MOV", "video/quicktime", "MOVIE", true},
+		{"photo.jpg", "image/jpeg", "photo", false},
+		{"Photo.JPEG", "image/jpeg", "Photo", false},
+		{"anim.webp", "image/webp", "anim", false},
+		{"noext", "application/octet-stream", "noext", false},
+	}
+	for _, tc := range cases {
+		mime, title, isVideo := uploadMeta(tc.filename)
+		if mime != tc.mime || title != tc.title || isVideo != tc.isVideo {
+			t.Errorf("uploadMeta(%q) = (%q, %q, %v), want (%q, %q, %v)",
+				tc.filename, mime, title, isVideo, tc.mime, tc.title, tc.isVideo)
+		}
+	}
 }
 
 // H-07: the 200MB application limit must hold exactly at its boundary —
@@ -73,6 +99,15 @@ func TestStreamUploadToTemp_SizeBoundary(t *testing.T) {
 			defer os.Remove(up.tmpPath)
 			if up.size != tc.size {
 				t.Fatalf("size %d: stored %d", tc.size, up.size)
+			}
+			if runtime.GOOS != "windows" {
+				info, err := os.Stat(up.tmpPath)
+				if err != nil {
+					t.Fatalf("stat temp: %v", err)
+				}
+				if perm := info.Mode().Perm(); perm != 0600 {
+					t.Fatalf("upload temp perm = %o, want 600", perm)
+				}
 			}
 		})
 	}

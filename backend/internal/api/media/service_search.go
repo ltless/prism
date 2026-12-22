@@ -45,7 +45,6 @@ func buildListWhere(userID string, folderID *string, favorites, trash, vault boo
 		escaped := strings.ReplaceAll(search, "%", "\\%")
 		escaped = strings.ReplaceAll(escaped, "_", "\\_")
 		f.args = append(f.args, "%"+escaped+"%")
-		argIdx++
 	}
 	return f
 }
@@ -70,8 +69,7 @@ type SearchParams struct {
 
 // buildSearchWhere assembles Search's filter set (F13 extraction): tenant
 // scope, text search over title+metadata, folder, tags, mime and date range.
-// The dedup-subquery placeholders are renumbered by the caller after the
-// main args, so args here are only the main-query range.
+// The dedup subquery appends its own placeholders after the main args.
 func buildSearchWhere(userID string, params SearchParams) listFilters {
 	f := listFilters{
 		where: []string{"user_id = $1", "is_trash = FALSE"},
@@ -130,53 +128,45 @@ func buildSearchWhere(userID string, params SearchParams) listFilters {
 	if params.DateTo != nil {
 		f.where = append(f.where, fmt.Sprintf("%s <= $%d", dateCol, argIdx))
 		f.args = append(f.args, *params.DateTo)
-		argIdx++
 	}
 	return f
 }
 
 // appendSearchDedup adds the one-row-per-hash dedup subquery to the Search
 // filters. The subquery uses only the structural filters (no text/tags) so
-// dedup stays consistent across queries; its $N placeholders are renumbered
-// to follow the main-query args, covering ALL of them ($1 user_id included),
-// else Postgres sees an arg count mismatch.
-func appendSearchDedup(f *listFilters, userID string, params SearchParams) {
+// dedup stays consistent across queries; its placeholders start after the
+// main-query args and reuse $1 (user_id) from buildSearchWhere.
+func appendSearchDedup(f *listFilters, params SearchParams) {
 	const dateCol = "COALESCE(captured_at, created_at)"
+	// user_id is already $1 in the main filters (buildSearchWhere) and shares
+	// that bind arg; structural filters below start after the main args so no
+	// post-hoc placeholder rewriting is needed.
 	dedupBase := []string{"user_id = $1", "is_trash = FALSE"}
-	dedupArgs := []interface{}{userID}
-	dedupIdx := 2
+	var dedupArgs []interface{}
+	nextIdx := len(f.args) + 1
+	addFilter := func(template string, value interface{}) {
+		dedupBase = append(dedupBase, fmt.Sprintf(template, nextIdx))
+		dedupArgs = append(dedupArgs, value)
+		nextIdx++
+	}
 	if !params.IncludeVault {
 		dedupBase = append(dedupBase, "is_vault = FALSE")
 	}
 	if params.FolderID != nil && *params.FolderID != "" {
-		dedupBase = append(dedupBase, fmt.Sprintf("folder_id = $%d", dedupIdx))
-		dedupArgs = append(dedupArgs, *params.FolderID)
-		dedupIdx++
+		addFilter("folder_id = $%d", *params.FolderID)
 	}
 	if params.MimeType != nil && *params.MimeType != "" {
-		dedupBase = append(dedupBase, fmt.Sprintf("mime_type LIKE $%d", dedupIdx))
-		dedupArgs = append(dedupArgs, *params.MimeType+"/%")
-		dedupIdx++
+		addFilter("mime_type LIKE $%d", *params.MimeType+"/%")
 	}
 	if params.DateFrom != nil {
-		dedupBase = append(dedupBase, fmt.Sprintf("%s >= $%d", dateCol, dedupIdx))
-		dedupArgs = append(dedupArgs, *params.DateFrom)
-		dedupIdx++
+		addFilter(dateCol+" >= $%d", *params.DateFrom)
 	}
 	if params.DateTo != nil {
-		dedupBase = append(dedupBase, fmt.Sprintf("%s <= $%d", dateCol, dedupIdx))
-		dedupArgs = append(dedupArgs, *params.DateTo)
-		dedupIdx++
+		addFilter(dateCol+" <= $%d", *params.DateTo)
 	}
 	dedupQuery := fmt.Sprintf("SELECT MIN(id) FROM media WHERE %s GROUP BY hash", strings.Join(dedupBase, " AND "))
-
-	dedupOffset := len(f.args)
-	rewritten := dedupQuery
-	for i := dedupIdx - 1; i >= 1; i-- {
-		rewritten = strings.Replace(rewritten, fmt.Sprintf("$%d", i), fmt.Sprintf("$%d", dedupOffset+i), 1)
-	}
 	f.args = append(f.args, dedupArgs...)
-	f.where = append(f.where, "id IN ("+rewritten+")")
+	f.where = append(f.where, "id IN ("+dedupQuery+")")
 }
 
 func (s *Service) Search(ctx context.Context, userID string, params SearchParams) (*ListResponse, error) {
@@ -187,7 +177,7 @@ func (s *Service) Search(ctx context.Context, userID string, params SearchParams
 	defer tdb.Close()
 
 	f := buildSearchWhere(userID, params)
-	appendSearchDedup(&f, userID, params)
+	appendSearchDedup(&f, params)
 	whereClause := strings.Join(f.where, " AND ")
 
 	var total int

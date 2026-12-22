@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ltless/prism/internal/dbtest"
 	"golang.org/x/crypto/bcrypt"
@@ -170,5 +171,80 @@ func TestService_Register_ShortPassword(t *testing.T) {
 	_, err := svc.Register(&RegisterRequest{Username: "newuser", Password: "12345"})
 	if err == nil {
 		t.Fatal("expected error for short password")
+	}
+}
+
+func TestService_ClaimsValidator_CachesPwdChangedAt(t *testing.T) {
+	db := setupTestDB(t)
+	pwh := hashPassword(t, "testpass")
+	old := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	if _, err := db.Exec(
+		"INSERT INTO users (id, username, password_hash, role, password_changed_at) VALUES ($1, $2, $3, $4, $5)",
+		"user-1", "testuser", pwh, "user", old); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	jwt := NewJWTManager("test-secret")
+	svc := NewService(db, jwt, "", false)
+	svc.SetClaimsValidator()
+
+	token, err := jwt.Generate("user-1", "testuser", "user", old.Unix())
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	if _, err := jwt.Validate(token); err != nil {
+		t.Fatalf("expected token valid before change: %v", err)
+	}
+
+	// Change password_changed_at behind the service's back. Within the TTL the
+	// cached value is served so the token is still accepted (saving the DB
+	// round trip on every request).
+	future := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	if _, err := db.Exec("UPDATE users SET password_changed_at = $1 WHERE id = $2", future, "user-1"); err != nil {
+		t.Fatalf("update pwd changed: %v", err)
+	}
+	if _, err := jwt.Validate(token); err != nil {
+		t.Fatalf("expected cache hit to keep token valid within TTL: %v", err)
+	}
+
+	// Once the cache entry expires the next lookup sees the DB value and
+	// rejects the old token.
+	svc.pwdMu.Lock()
+	entry := svc.pwdCache["user-1"]
+	entry.expiresAt = time.Now().Add(-time.Second)
+	svc.pwdCache["user-1"] = entry
+	svc.pwdMu.Unlock()
+	if _, err := jwt.Validate(token); err == nil {
+		t.Fatal("expected old token rejected after cache expiry and password change")
+	}
+}
+
+func TestService_ChangePassword_RevokesImmediately(t *testing.T) {
+	db := setupTestDB(t)
+	pwh := hashPassword(t, "testpass")
+	old := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	if _, err := db.Exec(
+		"INSERT INTO users (id, username, password_hash, role, password_changed_at) VALUES ($1, $2, $3, $4, $5)",
+		"user-1", "testuser", pwh, "user", old); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	jwt := NewJWTManager("test-secret")
+	svc := NewService(db, jwt, "", false)
+	svc.SetClaimsValidator()
+
+	token, err := jwt.Generate("user-1", "testuser", "user", old.Unix())
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	if _, err := jwt.Validate(token); err != nil {
+		t.Fatalf("expected token valid before change: %v", err)
+	}
+
+	if err := svc.ChangePassword("user-1", "testpass", "newpass123"); err != nil {
+		t.Fatalf("ChangePassword: %v", err)
+	}
+	if _, err := jwt.Validate(token); err == nil {
+		t.Fatal("expected old token rejected immediately after ChangePassword")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/go-playground/validator/v10"
@@ -57,12 +58,27 @@ type userRow struct {
 	PwdChangedAt      time.Time
 }
 
+// defaultPwdChangedCacheTTL bounds how long a user's password_changed_at is
+// cached for token validation. Without it every authenticated request hits the
+// users table; with it revocation via ChangePassword is still immediate
+// because ChangePassword updates/invalidates this cache.
+const defaultPwdChangedCacheTTL = 30 * time.Second
+
+type pwdChangedCacheEntry struct {
+	changedAt time.Time
+	expiresAt time.Time
+}
+
 type Service struct {
 	db            *sql.DB
 	jwt           *JWTManager
 	validate      *validator.Validate
 	inviteCode    string
 	requireInvite bool
+
+	pwdMu       sync.Mutex
+	pwdCache    map[string]pwdChangedCacheEntry
+	pwdCacheTTL time.Duration
 }
 
 func NewService(db *sql.DB, jwt *JWTManager, inviteCode string, requireInvite bool) *Service {
@@ -72,6 +88,8 @@ func NewService(db *sql.DB, jwt *JWTManager, inviteCode string, requireInvite bo
 		validate:      validator.New(),
 		inviteCode:    inviteCode,
 		requireInvite: requireInvite,
+		pwdCache:      make(map[string]pwdChangedCacheEntry),
+		pwdCacheTTL:   defaultPwdChangedCacheTTL,
 	}
 }
 
@@ -236,7 +254,58 @@ func (s *Service) ChangePassword(userID, oldPassword, newPassword string) error 
 		"UPDATE users SET password_hash = $1, password_changed_at = $2 WHERE id = $3",
 		string(newHash), now, userID,
 	)
+	if err == nil {
+		s.storePwdChangedAt(userID, now)
+	}
 	return err
+}
+
+// cachedPwdChangedAt returns the user's password_changed_at, serving from a
+// short-lived in-memory cache to avoid a DB round trip per request.
+func (s *Service) cachedPwdChangedAt(userID string) (time.Time, error) {
+	now := time.Now()
+	s.pwdMu.Lock()
+	if entry, ok := s.pwdCache[userID]; ok && now.Before(entry.expiresAt) {
+		s.pwdMu.Unlock()
+		return entry.changedAt, nil
+	}
+	s.pwdMu.Unlock()
+
+	var changedAt time.Time
+	err := s.db.QueryRow(
+		"SELECT password_changed_at FROM users WHERE id = $1", userID,
+	).Scan(&changedAt)
+	if err == sql.ErrNoRows {
+		return time.Time{}, fmt.Errorf("user not found")
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("query pwd_changed_at: %w", err)
+	}
+
+	s.pwdMu.Lock()
+	if s.pwdCache == nil {
+		s.pwdCache = make(map[string]pwdChangedCacheEntry)
+	}
+	ttl := s.pwdCacheTTL
+	if ttl <= 0 {
+		ttl = defaultPwdChangedCacheTTL
+	}
+	s.pwdCache[userID] = pwdChangedCacheEntry{changedAt: changedAt, expiresAt: now.Add(ttl)}
+	s.pwdMu.Unlock()
+	return changedAt, nil
+}
+
+func (s *Service) storePwdChangedAt(userID string, changedAt time.Time) {
+	s.pwdMu.Lock()
+	defer s.pwdMu.Unlock()
+	if s.pwdCache == nil {
+		s.pwdCache = make(map[string]pwdChangedCacheEntry)
+	}
+	ttl := s.pwdCacheTTL
+	if ttl <= 0 {
+		ttl = defaultPwdChangedCacheTTL
+	}
+	s.pwdCache[userID] = pwdChangedCacheEntry{changedAt: changedAt, expiresAt: time.Now().Add(ttl)}
 }
 
 // SetClaimsValidator wires the JWT revocation check into the manager:
@@ -248,15 +317,9 @@ func (s *Service) SetClaimsValidator() {
 		if claims.PwdChangedAt == 0 {
 			return nil
 		}
-		var changedAt time.Time
-		err := s.db.QueryRow(
-			"SELECT password_changed_at FROM users WHERE id = $1", claims.UserID,
-		).Scan(&changedAt)
-		if err == sql.ErrNoRows {
-			return fmt.Errorf("user not found")
-		}
+		changedAt, err := s.cachedPwdChangedAt(claims.UserID)
 		if err != nil {
-			return fmt.Errorf("query pwd_changed_at: %w", err)
+			return err
 		}
 		if claims.PwdChangedAt < changedAt.Unix() {
 			return fmt.Errorf("password changed after token issue")

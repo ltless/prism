@@ -75,8 +75,13 @@ func (h *Handler) Register(c echo.Context) error {
 func (h *Handler) Logout(c echo.Context) error {
 	ClearAuthCookie(c)
 	h.vaultMgr.ClearCookie(c)
-	if claims := GetClaims(c); claims != nil {
-		h.audit.Event(c.Request().Context(), claims.UserID, "logout", claims.Username, true, c.RealIP(), "")
+	// Logout is intentionally reachable without valid auth (so expired tokens
+	// can still clear their cookies), so parse the token optionally here
+	// instead of relying on claims set by the JWT middleware.
+	if tokenStr := bearerOrCookieToken(c); tokenStr != "" {
+		if claims, err := h.service.jwt.Validate(tokenStr); err == nil && claims != nil {
+			h.audit.Event(c.Request().Context(), claims.UserID, "logout", claims.Username, true, c.RealIP(), "")
+		}
 	}
 	return c.JSON(http.StatusOK, map[string]bool{"success": true})
 }

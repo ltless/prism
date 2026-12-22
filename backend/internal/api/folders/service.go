@@ -46,7 +46,7 @@ func (s *Service) List(ctx context.Context, userID string) (*ListResponse, error
 	}
 	defer rows.Close()
 
-	var items []FolderItem
+	items := make([]FolderItem, 0)
 	for rows.Next() {
 		var item FolderItem
 		var parentID, filterQuery sql.NullString

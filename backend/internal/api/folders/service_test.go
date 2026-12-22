@@ -30,8 +30,8 @@ func TestFolderService_List_Empty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(resp.Items) != 0 {
-		t.Fatalf("expected 0 folders, got %d", len(resp.Items))
+	if resp.Items == nil || len(resp.Items) != 0 {
+		t.Fatalf("expected empty non-nil slice, got %#v", resp.Items)
 	}
 }
 

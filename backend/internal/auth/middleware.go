@@ -25,20 +25,26 @@ func cookieIsSecure(c echo.Context) bool {
 	return cookieSecure || c.Scheme() == "https"
 }
 
+// bearerOrCookieToken extracts the caller's auth JWT from the Authorization
+// header, falling back to the auth_token cookie. Returns "" when absent.
+func bearerOrCookieToken(c echo.Context) string {
+	authHeader := c.Request().Header.Get("Authorization")
+	if parts := strings.SplitN(authHeader, " ", 2); len(parts) == 2 && parts[0] == "Bearer" {
+		if parts[1] != "" {
+			return parts[1]
+		}
+	}
+	if ck, err := c.Cookie(AuthCookieName); err == nil && ck.Value != "" {
+		return ck.Value
+	}
+	return ""
+}
+
 func (m *JWTManager) Middleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		// Prefer Bearer header; fall back to the auth_token cookie so the
 		// browser-supplied HttpOnly cookie works for same-origin fetches.
-		tokenStr := ""
-		authHeader := c.Request().Header.Get("Authorization")
-		if parts := strings.SplitN(authHeader, " ", 2); len(parts) == 2 && parts[0] == "Bearer" {
-			tokenStr = parts[1]
-		}
-		if tokenStr == "" {
-			if ck, err := c.Cookie(AuthCookieName); err == nil && ck.Value != "" {
-				tokenStr = ck.Value
-			}
-		}
+		tokenStr := bearerOrCookieToken(c)
 		if tokenStr == "" {
 			return echo.NewHTTPError(http.StatusUnauthorized, "missing authorization")
 		}

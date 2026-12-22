@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 -- be replayed. Fresh databases are left unmarked and get the fix below.
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'users') THEN
+    IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'users') THEN
         INSERT INTO schema_migrations (name) VALUES ('f6_storage_limit_zero_to_null')
         ON CONFLICT (name) DO NOTHING;
     END IF;
@@ -110,11 +110,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_media_user_hash ON media (user_id, hash);
 CREATE INDEX IF NOT EXISTS idx_media_user_created ON media (user_id, created_at DESC);
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE INDEX IF NOT EXISTS idx_media_title_trgm ON media USING GIN (title gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_media_trash ON media (is_trash);
-CREATE INDEX IF NOT EXISTS idx_media_folder ON media (folder_id);
-CREATE INDEX IF NOT EXISTS idx_media_favorite ON media (is_favorite);
-CREATE INDEX IF NOT EXISTS idx_media_vault ON media (is_vault);
-CREATE INDEX IF NOT EXISTS media_trash_created_idx ON media (is_trash, created_at);
+-- Composite indexes lead with user_id: every tenant query filters on
+-- user_id, and non-leading indexes forced scans across all users' rows.
+-- The old single-column indexes are dropped so existing deployments converge.
+DROP INDEX IF EXISTS idx_media_trash;
+DROP INDEX IF EXISTS idx_media_folder;
+DROP INDEX IF EXISTS idx_media_favorite;
+DROP INDEX IF EXISTS idx_media_vault;
+DROP INDEX IF EXISTS media_trash_created_idx;
+CREATE INDEX IF NOT EXISTS idx_media_user_trash ON media (user_id, is_trash);
+CREATE INDEX IF NOT EXISTS idx_media_user_folder ON media (user_id, folder_id);
+CREATE INDEX IF NOT EXISTS idx_media_user_favorite ON media (user_id, is_favorite);
+CREATE INDEX IF NOT EXISTS idx_media_user_vault ON media (user_id, is_vault);
+CREATE INDEX IF NOT EXISTS idx_media_user_trash_created ON media (user_id, is_trash, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_media_user_id ON media (user_id);
 
 CREATE TABLE IF NOT EXISTS media_tags (
@@ -183,19 +191,19 @@ BEGIN
     ALTER TABLE media_tags DROP CONSTRAINT IF EXISTS media_tags_media_id_fkey;
     ALTER TABLE transcode_queue DROP CONSTRAINT IF EXISTS transcode_queue_media_id_fkey;
 
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'folders_parent_user_fkey') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'folders_parent_user_fkey' AND conrelid = 'folders'::regclass) THEN
         ALTER TABLE folders ADD CONSTRAINT folders_parent_user_fkey
             FOREIGN KEY (parent_id, user_id) REFERENCES folders(id, user_id);
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'media_folder_user_fkey') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'media_folder_user_fkey' AND conrelid = 'media'::regclass) THEN
         ALTER TABLE media ADD CONSTRAINT media_folder_user_fkey
             FOREIGN KEY (folder_id, user_id) REFERENCES folders(id, user_id);
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'media_tags_media_user_fkey') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'media_tags_media_user_fkey' AND conrelid = 'media_tags'::regclass) THEN
         ALTER TABLE media_tags ADD CONSTRAINT media_tags_media_user_fkey
             FOREIGN KEY (media_id, user_id) REFERENCES media(id, user_id) ON DELETE CASCADE;
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'transcode_queue_media_user_fkey') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'transcode_queue_media_user_fkey' AND conrelid = 'transcode_queue'::regclass) THEN
         ALTER TABLE transcode_queue ADD CONSTRAINT transcode_queue_media_user_fkey
             FOREIGN KEY (media_id, user_id) REFERENCES media(id, user_id) ON DELETE CASCADE;
     END IF;

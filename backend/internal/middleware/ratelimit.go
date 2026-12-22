@@ -72,6 +72,17 @@ func (rl *RateLimiter) Middleware() echo.MiddlewareFunc {
 			// In production behind a reverse proxy, configure TrustedProxies
 			// to prevent IP spoofing bypassing rate limits.
 			key := path + ":" + ip
+			// Once the JWT middleware has populated claims, budget per user
+			// instead of per IP: users behind the same NAT/CGNAT no longer
+			// share one quota, and an attacker can't rotate IPs to reset it.
+			// auth.UserClaimsKey is "user_claims"; Claims exposes AuthUserID.
+			if claims := c.Get("user_claims"); claims != nil {
+				if carrier, ok := claims.(interface{ AuthUserID() string }); ok {
+					if userID := carrier.AuthUserID(); userID != "" {
+						key = path + ":user:" + userID
+					}
+				}
+			}
 
 			rl.mu.Lock()
 			now := time.Now()

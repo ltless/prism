@@ -62,6 +62,10 @@ func (m *JWTManager) SetClaimsValidator(fn func(*Claims) error) {
 	m.claimsValidator = fn
 }
 
+// AuthUserID exposes the authenticated user id to middleware packages without
+// coupling them to the concrete Claims type (see RateLimiter.Middleware).
+func (c *Claims) AuthUserID() string { return c.UserID }
+
 func (m *JWTManager) Validate(tokenStr string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenStr, &Claims{}, func(t *jwt.Token) (interface{}, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {

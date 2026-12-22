@@ -3,13 +3,10 @@
 import { auth } from "@/auth";
 import { safeAction } from "@/core/utils/action";
 import { goFetch } from "@/lib/api";
+import { successResponseSchema, userProfileSchema } from "@/lib/apiSchemas";
 
 export interface UserPreferences {
   theme?: "dark" | "light";
-}
-
-interface UserProfileResponse {
-  preferences: string | null;
 }
 
 export async function updatePreferencesAction(preferences: UserPreferences) {
@@ -18,7 +15,7 @@ export async function updatePreferencesAction(preferences: UserPreferences) {
   if (!userId) return { success: false, error: "Unauthorized" };
 
   return safeAction("updatePreferencesAction", async () => {
-    const profile = await goFetch<UserProfileResponse>("/api/v1/users/me");
+    const profile = await goFetch("/api/v1/users/me", undefined, userProfileSchema);
     const current = profile.preferences ? JSON.parse(profile.preferences) as Record<string, unknown> : {};
 
     const next: Record<string, unknown> = { ...current };
@@ -29,7 +26,7 @@ export async function updatePreferencesAction(preferences: UserPreferences) {
     await goFetch("/api/v1/users/me", {
       method: "PUT",
       body: { preferences: JSON.stringify(next) },
-    });
+    }, successResponseSchema);
 
     return {};
   });

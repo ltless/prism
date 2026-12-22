@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { goFetch } from "@/lib/api";
 import { safeAction } from "@/core/utils/action";
+import { folderItemSchema, successResponseSchema } from "@/lib/apiSchemas";
 import { FOLDER_COLORS } from "@/core/constants";
 import { SMART_CATEGORIES } from "../utils/smartCategories";
 
@@ -26,7 +27,7 @@ export async function createFolderAction(name: string, color: string = "zinc", s
     await goFetch("/api/v1/folders", {
       method: "POST",
       body,
-    });
+    }, folderItemSchema);
     revalidatePath("/dashboard");
     return {};
   });
@@ -36,7 +37,7 @@ export async function deleteFolderAction(id: string) {
   return safeAction("DeleteFolderAction", async () => {
     await goFetch(`/api/v1/folders/${id}`, {
       method: "DELETE",
-    });
+    }, successResponseSchema);
     revalidatePath("/dashboard");
     return {};
   });
@@ -51,7 +52,7 @@ export async function renameFolderAction(id: string, name: string) {
     await goFetch(`/api/v1/folders/${id}`, {
       method: "PUT",
       body: { name: trimmedName },
-    });
+    }, successResponseSchema);
     revalidatePath("/dashboard");
     return {};
   });
@@ -63,7 +64,7 @@ export async function moveMediaToFolderAction(mediaIds: string[], folderId: stri
     await goFetch("/api/v1/media/bulk/move", {
       method: "PUT",
       body: { media_ids: mediaIds, folder_id: folderId },
-    });
+    }, successResponseSchema);
     revalidatePath("/dashboard");
     return {};
   });

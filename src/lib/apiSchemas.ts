@@ -7,14 +7,12 @@ import { z } from "zod";
  * assertion with zero runtime guarantee. These schemas make drift fail loudly
  * at the boundary instead of as an `undefined` crash three components away.
  *
- * TODO(F10): extend schema coverage to the rest of the API surface
- * incrementally (folders, users, config, system). Only critical
- * UI-state feeds are covered in this first pass: auth session (/auth/me),
- * media list/item, and the upload response.
- *
  * Schemas are deliberately loose (looseObject, nullable optionals): they
  * assert the fields the UI actually reads, not the full backend contract, so
  * additive backend changes don't break the client.
+ *
+ * Coverage spans auth session (/auth/me), media list/item/upload, folders,
+ * users/profile, config/system settings and system stats/logs.
  */
 
 export class ApiSchemaError extends Error {
@@ -74,7 +72,8 @@ export const mediaItemSchema = z.looseObject({
 });
 
 export const mediaListSchema = z.object({
-  items: z.array(mediaItemSchema),
+  // Go's nil slice encodes as null; normalize both to an empty array.
+  items: z.array(mediaItemSchema).nullable().transform((items) => items ?? []),
   total: z.number(),
 });
 
@@ -83,4 +82,87 @@ export const uploadResponseSchema = z.looseObject({
   isDuplicate: z.boolean().optional(),
   mediaId: z.string().optional(),
   transcodeStatus: z.string().optional(),
+});
+
+/** Generic `{ success: boolean }` mutation acknowledgement. */
+export const successResponseSchema = z.looseObject({
+  success: z.boolean(),
+});
+
+export const folderItemSchema = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  color: z.string(),
+  folder_type: z.string(),
+  parent_id: z.string().nullable(),
+  filter_query: z.string().nullable().optional(),
+  created_at: z.number(),
+  updated_at: z.number().optional(),
+});
+
+export const folderListSchema = z.object({
+  // Go's nil slice encodes as null; normalize both to an empty array.
+  items: z.array(folderItemSchema).nullable().transform((items) => items ?? []),
+});
+
+export const userProfileSchema = z.looseObject({
+  id: z.string(),
+  username: z.string(),
+  role: z.string(),
+  image: z.string().nullable().optional(),
+  cover_image: z.string().nullable().optional(),
+  has_completed_setup: z.boolean().optional(),
+  storage_limit: z.number().nullable(),
+  preferences: z.string().nullable().optional(),
+  created_at: z.string().optional(),
+});
+
+export const storageUsageSchema = z.looseObject({
+  usage_bytes: z.number(),
+  image_bytes: z.number(),
+  video_bytes: z.number(),
+});
+
+export const storageDefaultSchema = z.looseObject({
+  storage_default_bytes: z.number().nullable(),
+});
+
+export const profileImageResponseSchema = z.looseObject({
+  path: z.string(),
+});
+
+export const vaultPinVerifySchema = z.looseObject({
+  valid: z.boolean(),
+});
+
+export const vaultPinStatusSchema = z.looseObject({
+  enabled: z.boolean(),
+});
+
+export const configSchema = z.looseObject({
+  theme: z.string().optional(),
+});
+
+export const systemStatsSchema = z.looseObject({
+  cpu: z.number(),
+  ram: z.number(),
+  ramText: z.string(),
+});
+
+export const logEntrySchema = z.looseObject({
+  id: z.number(),
+  level: z.string(),
+  message: z.string(),
+  meta: z.string().nullable().optional(),
+  source: z.string().nullable().optional(),
+  timestamp: z.string(),
+});
+
+export const logListSchema = z.object({
+  items: z.array(logEntrySchema),
+  total: z.number(),
+});
+
+export const createLogResponseSchema = z.looseObject({
+  ok: z.boolean(),
 });

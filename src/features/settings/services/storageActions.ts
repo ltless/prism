@@ -4,23 +4,9 @@ import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { safeAction } from "@/core/utils/action";
 import { goFetch } from "@/lib/api";
+import { storageDefaultSchema, storageUsageSchema, successResponseSchema, userProfileSchema } from "@/lib/apiSchemas";
 import { formatBytes } from "@/core/utils/format";
 import { effectiveStorageLimit } from "./storageQuota";
-
-interface StorageUsageResponse {
-  usage_bytes: number;
-  image_bytes: number;
-  video_bytes: number;
-}
-
-interface UserProfileResponse {
-  role: string;
-  storage_limit: number | null;
-}
-
-interface StorageDefaultResponse {
-  storage_default_bytes: number | null;
-}
 
 export async function getUserStorageUsageAction() {
   const session = await auth();
@@ -28,9 +14,9 @@ export async function getUserStorageUsageAction() {
 
   return safeAction("getUserStorageUsageAction", async () => {
     const [usage, profile, storageDefault] = await Promise.all([
-      goFetch<StorageUsageResponse>("/api/v1/users/me/storage-usage"),
-      goFetch<UserProfileResponse>("/api/v1/users/me"),
-      goFetch<StorageDefaultResponse>("/api/v1/config/storage-default"),
+      goFetch("/api/v1/users/me/storage-usage", undefined, storageUsageSchema),
+      goFetch("/api/v1/users/me", undefined, userProfileSchema),
+      goFetch("/api/v1/config/storage-default", undefined, storageDefaultSchema),
     ]);
 
     const limitBytes = effectiveStorageLimit(
@@ -56,7 +42,7 @@ export async function getGlobalStorageDefaultAction() {
   if (session.user.role !== "admin") return { success: false, error: "Forbidden" };
 
   return safeAction("getGlobalStorageDefaultAction", async () => {
-    const res = await goFetch<StorageDefaultResponse>("/api/v1/config/storage-default");
+    const res = await goFetch("/api/v1/config/storage-default", undefined, storageDefaultSchema);
     return { globalDefaultBytes: res.storage_default_bytes };
   });
 }
@@ -75,7 +61,7 @@ export async function updateGlobalStorageDefaultAction(value: number | "unlimite
     await goFetch("/api/v1/config/storage-default", {
       method: "PUT",
       body: { storage_default_bytes: bytes },
-    });
+    }, successResponseSchema);
     revalidatePath("/dashboard");
     revalidatePath("/settings");
     return {};
@@ -92,7 +78,7 @@ export async function updateStorageLimitAction(newLimitBytes: number | null) {
   }
 
   return safeAction("updateStorageLimitAction", async () => {
-    const usage = await goFetch<StorageUsageResponse>("/api/v1/users/me/storage-usage");
+    const usage = await goFetch("/api/v1/users/me/storage-usage", undefined, storageUsageSchema);
     if (newLimitBytes !== null && usage.usage_bytes > newLimitBytes) {
       throw new Error(`Cannot set limit below current usage (${formatBytes(usage.usage_bytes)})`);
     }
@@ -100,7 +86,7 @@ export async function updateStorageLimitAction(newLimitBytes: number | null) {
     await goFetch("/api/v1/users/me/storage-limit", {
       method: "PUT",
       body: { storage_limit: newLimitBytes },
-    });
+    }, successResponseSchema);
 
     revalidatePath("/dashboard");
     return {};

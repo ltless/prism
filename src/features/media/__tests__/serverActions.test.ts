@@ -3,6 +3,7 @@ import { bulkMoveToTrashAction } from "@/features/media/services/mediaTrashActio
 import { bulkSetFavoriteAction } from "@/features/media/services/mediaFavoriteActions";
 import { createFolderAction, deleteFolderAction, moveMediaToFolderAction } from "@/features/media/services/mediaFolderActions";
 import { goFetch } from "@/lib/api";
+import { folderItemSchema, successResponseSchema } from "@/lib/apiSchemas";
 
 vi.mock("@/lib/api", () => ({
   goFetch: vi.fn(),
@@ -60,7 +61,7 @@ describe("server actions", () => {
       expect(mockedGoFetch).toHaveBeenCalledWith("/api/v1/folders", {
         method: "POST",
         body: { name: "Photos", color: "blue", folder_type: "regular" },
-      });
+      }, folderItemSchema);
     });
 
     it("creates smart folder with filter_query", async () => {
@@ -75,7 +76,7 @@ describe("server actions", () => {
           folder_type: "smart",
           filter_query: JSON.stringify({ categories: ["nature", "outdoor"], minScore: 0.6 }),
         },
-      });
+      }, folderItemSchema);
     });
 
     it("rejects smart folder with no valid categories", async () => {
@@ -105,7 +106,7 @@ describe("server actions", () => {
       expect(result).toEqual({ success: true });
       expect(mockedGoFetch).toHaveBeenCalledWith("/api/v1/folders/folder-1", {
         method: "DELETE",
-      });
+      }, successResponseSchema);
     });
   });
 
@@ -123,7 +124,7 @@ describe("server actions", () => {
       expect(mockedGoFetch).toHaveBeenCalledWith("/api/v1/media/bulk/move", {
         method: "PUT",
         body: { media_ids: ["id-1"], folder_id: "folder-1" },
-      });
+      }, successResponseSchema);
     });
   });
 });

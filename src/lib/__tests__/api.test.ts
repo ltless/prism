@@ -8,7 +8,19 @@ vi.mock("next/headers", () => ({
 }));
 
 import { goFetch, mirrorVaultCookie } from "@/lib/api";
-import { ApiSchemaError, validateApiResponse, mediaListSchema, meResponseSchema } from "@/lib/apiSchemas";
+import {
+  ApiSchemaError,
+  validateApiResponse,
+  mediaListSchema,
+  meResponseSchema,
+  folderListSchema,
+  userProfileSchema,
+  storageUsageSchema,
+  storageDefaultSchema,
+  configSchema,
+  systemStatsSchema,
+  logListSchema,
+} from "@/lib/apiSchemas";
 
 const realFetch = global.fetch;
 
@@ -65,6 +77,63 @@ describe("validateApiResponse", () => {
       total: 1,
     });
     expect(ok.total).toBe(1);
+  });
+
+  it("validates folder lists and rejects malformed items", () => {
+    const ok = validateApiResponse("/api/v1/folders", folderListSchema, {
+      items: [
+        { id: "f1", name: "Photos", color: "zinc", folder_type: "regular", parent_id: null, created_at: 1 },
+      ],
+    });
+    expect(ok.items[0].name).toBe("Photos");
+    // Go nil slices encode as null; schemas normalize them to [].
+    expect(validateApiResponse("/api/v1/folders", folderListSchema, { items: null })).toEqual({ items: [] });
+    expect(() =>
+      validateApiResponse("/api/v1/folders", folderListSchema, { items: [{ name: "missing id" }] }),
+    ).toThrow(ApiSchemaError);
+  });
+
+  it("validates user profile, storage usage and config defaults", () => {
+    const profile = validateApiResponse("/api/v1/users/me", userProfileSchema, {
+      id: "u1",
+      username: "alice",
+      role: "user",
+      image: null,
+      cover_image: null,
+      has_completed_setup: true,
+      storage_limit: null,
+      preferences: null,
+      created_at: "2026-01-01T00:00:00Z",
+    });
+    expect(profile.username).toBe("alice");
+    const usage = validateApiResponse("/api/v1/users/me/storage-usage", storageUsageSchema, {
+      usage_bytes: 10,
+      image_bytes: 4,
+      video_bytes: 6,
+    });
+    expect(usage.usage_bytes).toBe(10);
+    const def = validateApiResponse("/api/v1/config/storage-default", storageDefaultSchema, {
+      storage_default_bytes: null,
+    });
+    expect(def.storage_default_bytes).toBeNull();
+    expect(validateApiResponse("/api/v1/config", configSchema, {})).toEqual({});
+  });
+
+  it("validates system stats and logs", () => {
+    const stats = validateApiResponse("/api/v1/system/stats", systemStatsSchema, {
+      cpu: 12,
+      ram: 34,
+      ramText: "1.0/2.0GB",
+    });
+    expect(stats.cpu).toBe(12);
+    const logs = validateApiResponse("/api/v1/system/logs", logListSchema, {
+      items: [{ id: 1, level: "info", message: "hi", meta: null, source: null, timestamp: "2026-01-01T00:00:00Z" }],
+      total: 1,
+    });
+    expect(logs.items[0].message).toBe("hi");
+    expect(() =>
+      validateApiResponse("/api/v1/system/stats", systemStatsSchema, { cpu: "bad", ram: 0, ramText: "" }),
+    ).toThrow(ApiSchemaError);
   });
 });
 

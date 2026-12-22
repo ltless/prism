@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { SystemStats } from "@/core/utils/system";
+import { validateApiResponse, systemStatsSchema } from "@/lib/apiSchemas";
 
 export function useSystemStats(enabled: boolean = true) {
 	return useQuery<SystemStats>({
@@ -7,7 +8,7 @@ export function useSystemStats(enabled: boolean = true) {
 		queryFn: async () => {
 			const res = await fetch("/api/v1/system/stats");
 			if (!res.ok) throw new Error("stats fetch failed");
-			return res.json();
+			return validateApiResponse("/api/v1/system/stats", systemStatsSchema, await res.json());
 		},
 		enabled,
 		refetchInterval: 30_000,

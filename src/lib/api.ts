@@ -65,8 +65,7 @@ async function raiseGoError(res: Response): Promise<never> {
 
 /**
  * Fetch JSON from the Go API. Pass `schema` to validate the response body at
- * the boundary (F10); without it, the old `as Promise<T>` cast behavior
- * applies — see apiSchemas.ts for the incremental coverage plan.
+ * the boundary; without it, the old unchecked `as Promise<T>` cast applies.
  */
 export async function goFetch<T = unknown>(
   path: string,

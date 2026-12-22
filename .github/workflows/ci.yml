@@ -38,7 +38,7 @@ jobs:
           cache: pnpm
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25'
+          go-version: '1.26'
           cache-dependency-path: backend/go.sum
       - run: pnpm install --frozen-lockfile
       - name: Init test DB role (non-superuser, like production)
@@ -48,20 +48,27 @@ jobs:
             GRANT ALL ON DATABASE prism_test TO prism;
             GRANT ALL ON SCHEMA public TO prism;"
       - run: pnpm lint
+      - run: pnpm typecheck
       - name: Security audit (npm)
         run: pnpm audit --prod --audit-level=high
       - name: Go vet
         working-directory: backend
         run: go vet ./...
+      - name: Go staticcheck
+        working-directory: backend
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - name: Go vulncheck
+        working-directory: backend
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: Go build
         working-directory: backend
         run: go build ./...
       - name: Go test
         working-directory: backend
-        run: go test -p 1 -count=1 ./...
+        run: go test -count=1 ./...
       - name: Go race (concurrency-sensitive packages)
         working-directory: backend
-        run: go test -race -p 1 -count=1 ./internal/media/ ./internal/db/ ./internal/auth/ ./internal/middleware/ ./internal/vault/ ./internal/api/media/
+        run: go test -race -count=1 ./internal/media/ ./internal/db/ ./internal/auth/ ./internal/middleware/ ./internal/vault/ ./internal/api/media/
       - run: pnpm test
       - run: pnpm build
         env:
@@ -100,7 +107,7 @@ jobs:
           cache: pnpm
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.25'
+          go-version: '1.26'
           cache-dependency-path: backend/go.sum
       - run: pnpm install --frozen-lockfile
       - name: Write backend env (app DB + secrets)

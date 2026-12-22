@@ -27,10 +27,16 @@ Next = pixels only. no DB, no filesystem — all writes go through Go (uploads, 
 
 ```bash
 git clone https://github.com/ltless/prism.git && cd prism
-pnpm install && pnpm setup && pnpm dev   # env + postgres + schema + admin, then run
+pnpm install && pnpm run setup && pnpm dev   # deps + env + native postgres check + schema + admin + ffmpeg, then run
 ```
 
-manual: `pnpm setup:env` + `docker compose up -d`. promote yourself: `docker exec prism-postgres psql -U prism -d prism -c "UPDATE users SET role='admin' WHERE username='you'"`. registration wants the invite code in `backend/.env` by default.
+> note: use `pnpm run setup` (not `pnpm setup`, which is pnpm's built-in installer command).
+
+native PostgreSQL 16 (recommended for local dev, no Docker needed): install PostgreSQL 16, create the `prism` role/database (plus `prism_test` for `go test`), then run `pnpm run setup`. `scripts/setup.js` auto-detects native PostgreSQL (including standard Windows/macOS install paths) and skips Docker unless `prism-postgres` is already running or `--docker` is passed. It also checks frontend/Go dependencies, generates/reconciles `.env.local` + `backend/.env`, applies the schema, creates/promotes the admin user, tries to create `prism_test` when permitted, and installs FFmpeg via the platform package manager (winget/Homebrew/apt/dnf/pacman/...) when missing. Shared logic lives in `scripts/lib/`; pass `--skip-ffmpeg` or `--skip-install` to opt out, or run `pnpm setup:env` / `pnpm setup:ffmpeg` individually.
+
+manual: `pnpm setup:env` + start PostgreSQL 16 + apply `backend/internal/db/migrations/postgres.sql`. promote yourself: `psql "$DATABASE_URL" -c "UPDATE users SET role='admin' WHERE username='you'"`. registration wants the invite code in `backend/.env` by default (`REQUIRE_INVITE=true`).
+
+optional Docker: `docker compose up -d postgres` and `pnpm run setup -- --docker` (or promote via `docker exec prism-postgres psql -U prism -d prism -c "UPDATE users SET role='admin' WHERE username='you'"`).
 
 both processes must run or you get 502s. that's not a bug, it's a *trust exercise*.
 
@@ -38,7 +44,7 @@ both processes must run or you get 502s. that's not a bug, it's a *trust exercis
 
 ```bash
 pnpm dev | build | test | lint       # split with :fe / :be / :e2e
-cd backend && go test -p 1 ./...     # serial: shared prism_test DB
+cd backend && go test ./...            # each test gets an isolated schema in prism_test (parallel-safe)
 cd backend && go run ./cmd/migrate-encrypt   # plaintext→encrypted, idempotent
 ```
 
@@ -51,15 +57,17 @@ cd backend && go run ./cmd/migrate-encrypt   # plaintext→encrypted, idempotent
 
 ## deployment
 
-env: `JWT_SECRET` + `DATABASE_URL` in both env files; `ENCRYPTION_MASTER_KEY` (`openssl rand -hex 32`), `STORAGE_PATH`, `REGISTRATION_INVITE_CODE` in `backend/.env`. reverse proxy → 3000, TLS; nginx `client_max_body_size 210M`. existing library? run `migrate-encrypt` before booting the new build.
+env: `JWT_SECRET` in both env files; `DATABASE_URL`, `ENCRYPTION_MASTER_KEY` (`openssl rand -hex 32`), `STORAGE_PATH`, `REGISTRATION_INVITE_CODE` in `backend/.env` (note: Next.js does not read `DATABASE_URL`, though `.env.example` keeps a copy for reference). reverse proxy → 3000, TLS; nginx `client_max_body_size 210M`. existing library? run `migrate-encrypt` before booting the new build.
 
-containerized production: `docker compose up -d --build` (needs `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_MASTER_KEY`, `AUTH_SECRET` in the environment). backend + frontend images get healthchecks and `restart: unless-stopped`; `BACKEND_URL`/`GO_API_URL` default to the compose service name. run `docker compose create --build` in CI to fail on a broken image without starting services.
+for Vercel/serverless (`vercel.json`), use a managed PostgreSQL database with a **direct / session-mode** connection string (do not use transaction-mode pooling: `TenantPool` sets `app.current_user_id` per session for RLS).
+
+containerized production (optional): `docker compose up -d --build` (needs `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_MASTER_KEY`, `AUTH_SECRET` in the environment). backend + frontend images get healthchecks and `restart: unless-stopped`; `BACKEND_URL`/`GO_API_URL` default to the compose service name. run `docker compose create --build` in CI to fail on a broken image without starting services.
 
 backup: `pg_dump` + `rsync storage/users/` — and the encryption key *separately*, without it the backup is noise. a backup you haven't tested is a prayer, not a backup. key loss = library unreadable (no rotation tool yet — treat `ENCRYPTION_MASTER_KEY` as permanent). restore drill: fresh host → postgres up → same key in `backend/.env` → rsync storage back → open a photo to verify.
 
 ## troubleshooting
 
-502s = one process died. profile/cover 404 = Go + Next on different `STORAGE_PATH`. every file 500 = wrong `ENCRYPTION_MASTER_KEY` or plaintext that dodged a migration. postgres refused = `docker compose up -d`. thumbnails missing on heic or video = no ffmpeg on PATH (`pnpm setup:ffmpeg`); the grid shows a placeholder until one exists.
+502s = one process died. profile/cover 404 = Go + Next on different `STORAGE_PATH`. every file 500 = wrong `ENCRYPTION_MASTER_KEY` or plaintext that dodged a migration. postgres refused = check your local PostgreSQL 16 service is running on `localhost:5432` (or `docker compose up -d postgres` if using Docker). `go test` fails on `prism_test` = create the `prism_test` database owned by `prism` (`pnpm run setup` tries automatically). thumbnails missing on heic or video = no ffmpeg on PATH (`pnpm setup:ffmpeg`); the grid shows a placeholder until one exists.
 
 ---
 

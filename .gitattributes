@@ -1,0 +1,40 @@
+# Normalize all text files to LF in the repository and working tree so diffs
+# stay clean across Windows/macOS/Linux contributors.
+* text=auto eol=lf
+
+# Explicitly binary assets (never diff/eol-convert).
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.bmp binary
+*.tiff binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.mp4 binary
+*.m4v binary
+*.mov binary
+*.mkv binary
+*.webm binary
+*.avi binary
+*.heic binary
+*.heif binary
+*.mp3 binary
+*.wav binary
+*.flac binary
+*.ogg binary
+*.zip binary
+*.gz binary
+*.tar binary
+*.7z binary
+*.pdf binary
+*.wasm binary
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.node binary

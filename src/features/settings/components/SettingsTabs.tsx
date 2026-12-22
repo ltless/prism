@@ -16,8 +16,8 @@ interface SettingsTabsProps {
 export function SettingsTabs({ tabs, activeTab, onTabChange }: SettingsTabsProps) {
   const reducedMotion = useReducedMotion();
   return (
-    <div className="shrink-0 px-5 pb-1 md:px-8" aria-label="Settings sections">
-      <div className="flex items-center gap-1 rounded-full bg-black/[0.04] p-1 ring-1 ring-black/5 dark:bg-white/[0.05] dark:ring-white/10">
+    <div className="shrink-0 px-5 md:px-8" aria-label="Settings sections">
+      <div className="glass-soft flex items-center gap-1 rounded-full p-1">
         {tabs.map((tab) => {
           const Icon = iconMap[tab.icon];
           const active = activeTab === tab.id;
@@ -28,7 +28,7 @@ export function SettingsTabs({ tabs, activeTab, onTabChange }: SettingsTabsProps
               onClick={() => onTabChange(tab.id)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-[12px] font-medium tracking-tight cursor-pointer transition-colors duration-500 ease-spring",
+                "relative flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full text-[12px] font-medium tracking-tight transition-colors duration-500 ease-spring",
                 active ? "text-app-bg" : "text-muted-text hover:text-main-text",
               )}
             >

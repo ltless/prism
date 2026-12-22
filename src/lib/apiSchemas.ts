@@ -77,6 +77,20 @@ export const mediaListSchema = z.object({
   total: z.number(),
 });
 
+export const timelineBucketSchema = z.object({
+  year: z.number().int(),
+  month: z.number().int().min(1).max(12),
+  count: z.number().int(),
+});
+
+export const timelineSummarySchema = z.object({
+  timeline: z
+    .array(timelineBucketSchema)
+    .nullable()
+    .optional()
+    .transform((buckets) => buckets ?? []),
+});
+
 export const uploadResponseSchema = z.looseObject({
   success: z.boolean(),
   isDuplicate: z.boolean().optional(),

@@ -42,7 +42,7 @@ export function SwatchesPanel({ brushColor, onBrushColorChange, swatches, onAddS
                   type="button"
                   onClick={() => onRemoveSwatch(color)}
                   aria-label={`Remove swatch ${color}`}
-                  className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity"
+                  className="absolute -top-1 -right-1 w-4 h-4 bg-main-text text-app-bg rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity"
                 >
                   <Trash size={8} weight="bold" />
                 </button>

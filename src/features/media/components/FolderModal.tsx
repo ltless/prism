@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { X, FloppyDisk, Spinner, Folder, Sparkle } from "@phosphor-icons/react";
 import { cn } from "@/core/utils/cn";
@@ -73,28 +74,30 @@ export function FolderModal({ onClose }: FolderModalProps) {
     }
   };
 
-  return (
-    <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="folder-modal-title" className="fixed inset-0 z-modal bg-black/60 flex items-center justify-center p-4">
-      <div className="bg-panel-bg w-full max-w-sm rounded-2xl border border-main-border/30 shadow-xl flex flex-col">
-        <div className="p-6 border-b border-main-border/30 flex justify-between items-center">
-          <h3 id="folder-modal-title" className="text-xs font-semibold flex items-center gap-2">
-            <Folder size={14} weight="fill" className="text-primary" />
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="folder-modal-title" className="glass-overlay fixed inset-0 z-modal flex items-center justify-center p-4">
+      <div className="glass-strong flex w-full max-w-sm flex-col overflow-hidden rounded-[2rem]">
+        <div className="flex items-center justify-between gap-3 border-b border-main-border/50 px-5 py-4 sm:px-6">
+          <h3 id="folder-modal-title" className="flex items-center gap-2 text-[13px] font-medium tracking-[-0.01em] text-main-text">
+            <Folder size={14} weight="fill" className="text-main-text" />
             New Folder
           </h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 hover:bg-surface-bg rounded-xl border border-main-border/40 text-muted-text hover:text-main-text transition-colors duration-300 ease-out-expo cursor-pointer">
-            <X size={16} weight="light" />
+          <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-full text-muted-text transition-colors duration-300 ease-out-expo hover:bg-main-text/[0.06] hover:text-main-text cursor-pointer">
+            <X size={14} weight="light" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="space-y-5 px-5 py-5 sm:px-6">
           {error && (
-            <p className="text-[11px] font-semibold text-rose-500 bg-rose-500/5 p-3 rounded-xl border border-rose-500/15">
+            <p className="glass-chip rounded-2xl px-4 py-2.5 text-[12px] font-medium text-main-text">
               {error}
             </p>
           )}
 
           <div className="space-y-2">
-            <label htmlFor="folder-name-input" className="text-[11px] font-semibold text-muted-text px-1">Folder Name</label>
+            <label htmlFor="folder-name-input" className="block px-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-text">Folder Name</label>
             <input
               id="folder-name-input"
               ref={nameInputRef}
@@ -102,25 +105,25 @@ export function FolderModal({ onClose }: FolderModalProps) {
               onChange={e => setName(e.target.value)}
               onKeyDown={e => e.key === "Enter" && handleSave()}
               placeholder="e.g. Vacation 2024"
-              className="w-full px-3.5 py-2.5 bg-surface-bg/40 border border-main-border/60 rounded-xl text-xs text-main-text placeholder:text-muted-text/50 focus:border-primary/50 focus:bg-panel-bg outline-none transition-[background-color,border-color] duration-300 ease-out-expo"
+              className="glass-input h-11 w-full rounded-full px-4 text-[13px] text-main-text outline-none transition-shadow duration-300 ease-out-expo placeholder:text-muted-text/50 focus:ring-2 focus:ring-primary/40"
             />
           </div>
 
-          <div className="space-y-3">
-            <label htmlFor="folder-color-group" className="text-[11px] font-semibold text-muted-text px-1">Label Color</label>
-            <div className="flex flex-wrap gap-3 px-1">
+          <div className="space-y-2">
+            <label id="folder-color-group" className="block px-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-text">Label Color</label>
+            <div className="glass-soft flex flex-wrap items-center gap-2 rounded-full px-3 py-2" role="group" aria-labelledby="folder-color-group">
               {COLORS.map(color => (
                 <button
                   key={color.id}
                   type="button"
                   onClick={() => setSelectedColor(color.id)}
                   aria-label={`Color ${color.id}`}
-                  className={cn("w-7 h-7 rounded-full border-2 transition-[border-color,transform] duration-300 ease-out-expo flex items-center justify-center cursor-pointer",
-                    selectedColor === color.id ? "border-main-text scale-110 shadow-md" : "border-transparent hover:scale-105"
+                  className={cn("flex h-7 w-7 items-center justify-center rounded-full border-2 transition-[border-color,transform] duration-300 ease-out-expo cursor-pointer",
+                    selectedColor === color.id ? "scale-110 border-main-text shadow-md" : "border-transparent hover:scale-105"
                   )}
                   style={{ backgroundColor: color.hex }}
                 >
-                  {selectedColor === color.id && <div className="w-1.5 h-1.5 bg-white rounded-full shadow-sm" />}
+                  {selectedColor === color.id && <span className="h-1.5 w-1.5 rounded-full bg-white shadow-sm" />}
                 </button>
               ))}
             </div>
@@ -132,22 +135,22 @@ export function FolderModal({ onClose }: FolderModalProps) {
               onClick={() => { setIsSmart(v => !v); if (!isSmart) setCategories([]); }}
               aria-pressed={isSmart}
               className={cn(
-                "w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors duration-300 ease-out-expo cursor-pointer",
-                isSmart ? "border-primary/50 bg-primary/5" : "border-main-border/60 hover:bg-surface-bg/60"
+                "glass-chip flex w-full items-center gap-2.5 rounded-2xl px-4 py-3 text-left transition-colors duration-300 ease-out-expo cursor-pointer",
+                isSmart ? "ring-1 ring-main-text/25" : "hover:bg-main-text/[0.06]"
               )}
             >
-              <Sparkle size={14} weight="fill" className={isSmart ? "text-primary" : "text-muted-text"} />
-              <span className={cn("text-[11px] font-semibold flex-1", isSmart ? "text-main-text" : "text-muted-text")}>
+              <Sparkle size={14} weight="fill" className={isSmart ? "text-main-text" : "text-muted-text"} />
+              <span className={cn("flex-1 text-[12px] font-medium", isSmart ? "text-main-text" : "text-muted-text")}>
                 Smart Folder
               </span>
-              <span className={cn("text-[10px] font-bold uppercase tracking-wide", isSmart ? "text-primary" : "text-muted-text/50")}>
+              <span className={cn("text-[10px] font-medium uppercase tracking-[0.14em]", isSmart ? "text-main-text" : "text-muted-text/60")}>
                 {isSmart ? "ON" : "OFF"}
               </span>
             </button>
-            <p className={cn("text-[10px] text-muted-text px-1 leading-relaxed", !isSmart && "hidden")}>
+            <p className={cn("px-1 text-[11px] leading-relaxed text-muted-text", !isSmart && "hidden")}>
               Auto-fills from AI tags. Minimum confidence {(MIN_SCORE * 100).toFixed(0)}%.
             </p>
-            <div className={cn("flex flex-wrap gap-2", !isSmart && "hidden")} role="group" aria-label="Smart folder categories">
+            <div className={cn("flex flex-wrap gap-1.5", !isSmart && "hidden")} role="group" aria-label="Smart folder categories">
               {SMART_CATEGORIES.map(cat => (
                 <button
                   key={cat}
@@ -155,10 +158,10 @@ export function FolderModal({ onClose }: FolderModalProps) {
                   onClick={() => toggleCategory(cat)}
                   aria-pressed={categories.includes(cat)}
                   className={cn(
-                    "px-2.5 py-1 rounded-full border text-[10px] font-semibold capitalize transition-colors duration-300 ease-out-expo cursor-pointer",
+                    "h-7 cursor-pointer rounded-full px-3 text-[11px] font-medium capitalize transition-colors duration-300 ease-out-expo",
                     categories.includes(cat)
-                      ? "border-primary/50 bg-primary/10 text-primary"
-                      : "border-main-border/60 text-muted-text hover:text-main-text"
+                      ? "bg-main-text text-app-bg"
+                      : "glass-chip text-muted-text hover:text-main-text"
                   )}
                 >
                   {cat}
@@ -168,11 +171,11 @@ export function FolderModal({ onClose }: FolderModalProps) {
           </div>
         </div>
 
-        <div className="p-6 pt-0 flex gap-3">
+        <div className="flex gap-2 px-5 pb-5 sm:px-6 sm:pb-6">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2 rounded-xl text-[11px] font-semibold text-muted-text hover:text-main-text hover:bg-surface-bg/60 transition-colors duration-300 ease-out-expo cursor-pointer"
+            className="glass-chip h-10 flex-1 rounded-full text-[12px] font-medium text-muted-text transition-colors duration-300 ease-out-expo hover:text-main-text cursor-pointer"
           >
             Cancel
           </button>
@@ -180,13 +183,14 @@ export function FolderModal({ onClose }: FolderModalProps) {
             type="button"
             onClick={handleSave}
             disabled={isSaving}
-            className="flex-[2] py-2 bg-primary text-primary-foreground rounded-xl text-[11px] font-semibold flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 transition-opacity duration-300 ease-out-expo cursor-pointer"
+            className="flex h-10 flex-[2] cursor-pointer items-center justify-center gap-2 rounded-full bg-primary text-[12px] font-medium text-primary-foreground transition-opacity duration-300 ease-out-expo hover:opacity-90 disabled:opacity-50"
           >
             {isSaving ? <Spinner size={13} weight="bold" className="animate-spin" /> : <FloppyDisk size={13} weight="light" />}
             {isSmart ? "Create Smart Folder" : "Create Folder"}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -42,7 +42,7 @@ export function DangerZoneSection() {
       </div>
       <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-[13px] text-rose-500">Reset library</p>
+          <p className="text-[13px] text-main-text">Reset library</p>
           <p className="text-[12px] text-muted-text">Deletes all of your media</p>
         </div>
         <NukeButton disabled={false} />

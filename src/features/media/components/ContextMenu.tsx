@@ -175,7 +175,7 @@ function ContextMenuPortal({ isOpen, menuRef, pos, items, activeSubMenu, setActi
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
               style={{ position: "fixed", left: pos.x, top: pos.y, zIndex: "var(--z-context-menu)" }}
-              className="w-52 bg-panel-bg border border-main-border/50 shadow-xl rounded-xl p-1 overflow-visible"
+              className="glass-strong w-56 overflow-visible rounded-[1.5rem] p-1.5"
             >
               {items.map((item, idx) => (
                 <div key={item.label} className="relative">
@@ -193,22 +193,22 @@ function ContextMenuPortal({ isOpen, menuRef, pos, items, activeSubMenu, setActi
                       }
                     }}
                     className={cn(
-                      "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors duration-150 cursor-pointer group",
+                      "flex h-9 w-full items-center justify-between gap-2 rounded-full px-3 text-[12px] font-medium transition-colors duration-150 cursor-pointer group",
                       item.variant === "danger"
-                        ? "text-rose-500 hover:bg-rose-500/5"
+                        ? "bg-main-text/[0.05] text-main-text hover:bg-main-text/[0.1]"
                         : item.variant === "success"
-                          ? "text-emerald-500 hover:bg-emerald-500/5"
-                          : "text-muted-text hover:text-main-text hover:bg-surface-bg"
+                          ? "text-main-text hover:bg-main-text/[0.06]"
+                          : "text-muted-text hover:bg-main-text/[0.06] hover:text-main-text"
                     )}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5">
                       {item.icon && (
                         <item.icon
                           size={14}
                           weight="light"
                           className={cn(
                             "transition-colors duration-150",
-                            item.variant === "danger" ? "text-rose-500" : "text-muted-text group-hover:text-main-text"
+                            item.variant === "danger" || item.variant === "success" ? "text-main-text" : "text-muted-text group-hover:text-main-text"
                           )}
                         />
                       )}
@@ -226,7 +226,7 @@ function ContextMenuPortal({ isOpen, menuRef, pos, items, activeSubMenu, setActi
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: submenuLeft ? -4 : 4 }}
                         transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-                        className="absolute top-0 w-44 bg-panel-bg border border-main-border/50 shadow-xl rounded-xl p-1 z-context-menu"
+                        className="glass-strong absolute top-0 z-context-menu w-44 rounded-[1.5rem] p-1.5"
                         style={{ left: submenuLeft ? "calc(100% + 4px)" : "auto", right: submenuLeft ? "auto" : "calc(100% + 4px)" }}
                       >
                         {item.subItems.map((sub, sIdx) => (
@@ -238,20 +238,20 @@ function ContextMenuPortal({ isOpen, menuRef, pos, items, activeSubMenu, setActi
                               sub.onClick();
                               closeMenu();
                             }}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-muted-text hover:text-main-text hover:bg-surface-bg transition-colors duration-150 cursor-pointer group"
+                            className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-full px-3 text-[12px] font-medium text-muted-text transition-colors duration-150 hover:bg-main-text/[0.06] hover:text-main-text"
                           >
                             {sub.icon && <sub.icon size={13} weight="light" className="text-muted-text group-hover:text-main-text transition-colors duration-150" />}
                             <span className="truncate">{sub.label}</span>
                           </button>
                         ))}
                         {item.subItems.length === 0 && (
-                          <p className="p-3 text-[11px] text-muted-text/40 text-center">No folders</p>
+                          <p className="p-3 text-center text-[12px] text-muted-text/50">No folders</p>
                         )}
                       </m.div>
                     )}
                   </AnimatePresence>
 
-                  {item.divider && <div className="my-1 h-px bg-main-border/40 mx-2" />}
+                  {item.divider && <div className="mx-3 my-1 h-px bg-main-border/50" />}
                 </div>
               ))}
             </m.div>

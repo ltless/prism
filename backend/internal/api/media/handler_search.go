@@ -123,11 +123,19 @@ func (h *Handler) Dashboard(c echo.Context) error {
 	}
 	favorites := c.QueryParam("is_favorite") == "true"
 
+	sort := c.QueryParam("sort")
+	if sort != "timeline" {
+		sort = ""
+	}
 	params := DashboardParams{
 		FolderID:     fID,
 		IsFavorite:   favorites,
 		Page:         page,
 		Limit:        limit,
+		AllFolders:   c.QueryParam("all_folders") == "true",
+		Sort:         sort,
+		SummaryOnly:  c.QueryParam("summary") == "true",
+		Timezone:     c.QueryParam("tz"),
 		IncludeVault: h.vaultMgr.Unlocked(c, claims.UserID),
 	}
 

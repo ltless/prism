@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { createPortal } from "react-dom";
 import { m, AnimatePresence } from "motion/react";
 import { Warning, X } from "@phosphor-icons/react";
 import { useFocusTrap } from "../hooks/useFocusTrap";
@@ -31,7 +32,9 @@ export function ConfirmModal({
   useScrollLock(isOpen);
   const reduced = useReducedMotion();
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" className="fixed inset-0 z-modal flex items-center justify-center p-4">
@@ -41,7 +44,7 @@ export function ConfirmModal({
             exit={{ opacity: 0 }}
             transition={{ duration: reduced ? 0 : 0.15 }}
             onClick={onCancel}
-            className="absolute inset-0 bg-black/50"
+            className="glass-overlay absolute inset-0"
           />
 
           <m.div
@@ -49,14 +52,14 @@ export function ConfirmModal({
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: reduced ? 1 : 0.97, opacity: 0, y: reduced ? 0 : 6 }}
             transition={{ duration: reduced ? 0 : 0.15 }}
-            className="relative w-full max-w-sm bg-panel-bg rounded-xl border border-main-border/50 shadow-modal overflow-hidden flex flex-col p-5 z-10"
+            className="glass-strong relative z-10 flex w-full max-w-sm flex-col overflow-hidden rounded-[2rem] p-5 sm:p-6"
           >
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-md bg-rose-500/8 flex items-center justify-center text-rose-500">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="glass-chip flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-main-text">
                   <Warning size={14} weight="fill" />
                 </div>
-                <h3 id="confirm-modal-title" className="text-[12px] font-medium text-main-text">
+                <h3 id="confirm-modal-title" className="truncate text-[13px] font-medium tracking-[-0.01em] text-main-text">
                   {title}
                 </h3>
               </div>
@@ -64,13 +67,13 @@ export function ConfirmModal({
                 type="button"
                 onClick={onCancel}
                 aria-label="Close"
-                className="p-1 hover:bg-surface-bg rounded-md text-muted-text hover:text-main-text transition-colors cursor-pointer"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-text transition-colors hover:bg-main-text/[0.06] hover:text-main-text"
               >
-                <X size={12} weight="light" />
+                <X size={14} weight="light" />
               </button>
             </div>
 
-            <p className="text-[11px] text-muted-text leading-relaxed mb-5 whitespace-normal">
+            <p className="mb-5 whitespace-normal text-[12px] leading-relaxed text-muted-text">
               {message}
             </p>
 
@@ -78,14 +81,14 @@ export function ConfirmModal({
               <button
                 type="button"
                 onClick={onCancel}
-                className="flex-1 py-2 rounded-md bg-surface-bg border border-main-border/50 text-main-text text-[11px] font-medium hover:border-muted-text/20 transition-colors cursor-pointer"
+                className="glass-chip h-10 flex-1 cursor-pointer rounded-full text-[12px] font-medium text-main-text transition-colors hover:bg-main-text/[0.06]"
               >
                 {cancelLabel}
               </button>
               <button
                 type="button"
                 onClick={onConfirm}
-                className="flex-1 py-2 rounded-md bg-rose-500 text-white text-[11px] font-medium hover:bg-rose-600 active:scale-[0.98] transition-[background-color,transform] cursor-pointer"
+                className="h-10 flex-1 cursor-pointer rounded-full bg-main-text text-[12px] font-medium text-app-bg transition-opacity hover:opacity-90"
               >
                 {confirmLabel}
               </button>
@@ -93,6 +96,7 @@ export function ConfirmModal({
           </m.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

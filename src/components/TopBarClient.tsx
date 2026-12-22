@@ -12,7 +12,7 @@ import { useTopBarSearch } from "@/components/topbar/useTopBarSearch";
 import { cn } from "@/core/utils/cn";
 
 const iconBtn =
-  "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-text hover:bg-panel-bg hover:text-main-text cursor-pointer";
+  "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-text hover:bg-main-text/[0.07] hover:text-main-text cursor-pointer transition-colors";
 const motion = "duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]";
 const fold = `grid transition-[grid-template-columns] ${motion}`;
 const EXPANDED = 672;
@@ -102,8 +102,8 @@ export function TopBar() {
     : <UploadSimple size={15} weight="light" />;
 
   const buttons = 3 + (session || authLoading ? 1 : 0);
-  // search slot stays in the flex at width 0, so it still owns one gap
-  const compactW = 12 + buttons * 36 + buttons * 4;
+  // padding (p-1.5 = 12px) + buttons (h-9 = 36px) + gap-1 between visible buttons
+  const compactW = 12 + buttons * 36 + (buttons - 1) * 4;
   const expandedW = shellW ? Math.min(EXPANDED, shellW) : 0;
 
   return (
@@ -117,7 +117,7 @@ export function TopBar() {
         onMouseLeave={release}
         style={expandedW ? { width: compact ? compactW : expandedW } : undefined}
         className={cn(
-          "pointer-events-auto flex items-center gap-1 rounded-full bg-app-bg p-1.5 ring-1 ring-main-text/10",
+          "glass-pill pointer-events-auto flex items-center gap-1 rounded-full p-1.5",
           "transition-[width]",
           motion,
           !expandedW && "w-[min(42rem,100%)]",
@@ -135,7 +135,7 @@ export function TopBar() {
           {session?.user?.role === "admin" && (
             <div className={cn("hidden lg:grid", fold, compact ? "grid-cols-[0fr]" : "grid-cols-[1fr]")}>
               <div className="overflow-hidden">
-                <div className="flex h-9 items-center whitespace-nowrap rounded-full bg-panel-bg px-3.5">
+                <div className="glass-chip flex h-9 items-center whitespace-nowrap rounded-full px-3.5">
                   <TopBarStats stats={stats} />
                 </div>
               </div>
@@ -156,7 +156,7 @@ export function TopBar() {
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Search library"
-                className="h-9 w-full min-w-0 rounded-full bg-panel-bg pl-10 pr-12 text-[13px] tracking-[-0.01em] text-main-text placeholder:text-muted-text/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] focus:outline-none dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                className="glass-input h-9 w-full min-w-0 rounded-full pl-10 pr-12 text-[13px] tracking-[-0.01em] text-main-text placeholder:text-muted-text/60 focus:outline-none"
               />
               {searchQuery ? (
                 <button type="button" onClick={() => handleSearchChange("")} aria-label="Clear search" className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-text hover:text-main-text cursor-pointer">
@@ -213,7 +213,7 @@ export function TopBar() {
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder="Search library"
-              className="h-9 w-full rounded-full bg-app-bg/80 pl-10 pr-10 text-[13px] text-main-text ring-1 ring-main-text/10 placeholder:text-muted-text/60 focus:outline-none"
+              className="glass-pill h-11 w-full rounded-full pl-10 pr-10 text-[13px] text-main-text placeholder:text-muted-text/60 focus:outline-none"
             />
             {searchQuery && (
               <button type="button" onClick={() => { handleSearchChange(""); setMobileSearchOpen(false); }} aria-label="Clear search" className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-text cursor-pointer">

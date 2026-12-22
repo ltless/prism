@@ -60,6 +60,8 @@ export function RenameModal({ isOpen, onClose, onRename, initialTitle }: RenameM
  }
  };
 
+if (typeof document === "undefined") return null;
+
 return createPortal(
   <AnimatePresence>
   {isOpen && (
@@ -70,7 +72,7 @@ return createPortal(
   exit={{ opacity: 0 }}
   transition={{ duration: reduced ? 0 : 0.2 }}
   onClick={onClose}
-  className="absolute inset-0 bg-black/60"
+  className="glass-overlay absolute inset-0"
   />
 
   <m.div
@@ -78,25 +80,25 @@ return createPortal(
   animate={{ scale: 1, opacity: 1, y: 0 }}
   exit={{ scale: reduced ? 1 : 0.95, opacity: 0, y: reduced ? 0 : 10 }}
   transition={{ duration: reduced ? 0 : 0.2 }}
- className="relative w-full max-w-md bg-panel-bg rounded-2xl border border-main-border shadow-2xl overflow-hidden flex flex-col p-6"
+ className="glass-strong relative flex w-full max-w-md flex-col overflow-hidden rounded-[2rem] p-5 sm:p-6"
  >
- <div className="flex items-center justify-between border-b border-main-border/50 pb-4 mb-6">
- <h3 id="rename-modal-title" className="text-xs text-main-text">
+ <div className="mb-5 flex items-center justify-between gap-3 border-b border-main-border/50 pb-4">
+ <h3 id="rename-modal-title" className="text-[13px] font-medium tracking-[-0.01em] text-main-text">
  Rename Asset
  </h3>
  <button
  	type="button"
  	onClick={onClose}
  	aria-label="Close"
- 	className="p-1 hover:bg-surface-bg rounded-lg text-muted-text hover:text-main-text transition-colors ease-out-expo cursor-pointer"
+ 	className="flex h-8 w-8 items-center justify-center rounded-full text-muted-text transition-colors hover:bg-main-text/[0.06] hover:text-main-text cursor-pointer"
  >
- <X size={16} weight="light" />
+ <X size={14} weight="light" />
  </button>
  </div>
 
- <form onSubmit={handleSubmit} className="space-y-6">
+ <form onSubmit={handleSubmit} className="space-y-5">
  <div className="space-y-2">
- <label htmlFor="rename-input" className="text-[11px] text-muted-text block">
+ <label htmlFor="rename-input" className="block px-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-text">
  Asset Title
  </label>
  <input
@@ -105,22 +107,22 @@ return createPortal(
  type="text"
  value={title}
  onChange={(e) => setTitle(e.target.value)}
-  className="w-full bg-surface-bg border border-main-border focus:border-primary rounded-md px-3 py-2 text-xs text-main-text outline-none transition-colors font-medium"
+  className="glass-input h-11 w-full rounded-full px-4 text-[13px] font-medium text-main-text outline-none transition-shadow focus:ring-2 focus:ring-primary/40"
  />
  </div>
 
- <div className="flex gap-3 pt-2">
+ <div className="flex gap-2">
  <button
  type="button"
  onClick={onClose}
- className="flex-1 py-2.5 rounded-xl bg-surface-bg border border-main-border text-main-text text-[11px] hover:border-muted-text/30 transition-colors ease-out-expo cursor-pointer"
+ className="glass-chip h-10 flex-1 rounded-full text-[12px] font-medium text-main-text transition-colors hover:bg-main-text/[0.06] cursor-pointer"
  >
  Cancel
  </button>
  <button
  type="submit"
  disabled={loading || !title.trim() || title.trim() === initialTitle}
- className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground text-[11px] hover:opacity-90 transition-opacity ease-out-expo flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+ className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-primary text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
  >
  {loading ? "Saving..." : <>
  <Check size={12} weight="fill" />

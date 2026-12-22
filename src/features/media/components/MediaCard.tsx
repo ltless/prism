@@ -146,7 +146,7 @@ export const MediaCard = memo(function MediaCard({
   const showOverlay = isHovered || isTapped;
 
   const cardBody = (
-    <div className="rounded-[1.75rem] bg-main-text/[0.045] p-1.5 ring-1 ring-main-text/[0.06]">
+    <div className="glass-chip rounded-[1.75rem] p-1.5">
     <div
       draggable
       onDragStart={handleDragStart}
@@ -155,7 +155,7 @@ export const MediaCard = memo(function MediaCard({
     >
       <div
         className={cn(
-          "group/card relative aspect-[4/5] cursor-pointer overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]",
+          "group/card relative aspect-[4/5] cursor-pointer overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]",
           isSelected && "ring-1 ring-main-text/70"
         )}
         onMouseEnter={handleMouseEnter}
@@ -179,13 +179,13 @@ export const MediaCard = memo(function MediaCard({
         />
 
         {isSelected && (
-          <div className="pointer-events-none absolute left-3 top-3 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-main-text">
+          <div className="pointer-events-none absolute left-2.5 top-2.5 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-main-text">
             <Check size={11} weight="bold" className="text-app-bg" />
           </div>
         )}
 
         {!showOverlay && (isFav || item.isVault) && (
-          <div className="absolute top-2 right-2 z-10 flex items-center gap-1 pointer-events-none">
+          <div className="pointer-events-none absolute right-2.5 top-2.5 z-10 flex items-center gap-1">
             {item.isVault && (
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/55">
                 <Lock size={12} weight="fill" className="text-white/90" />
@@ -193,7 +193,7 @@ export const MediaCard = memo(function MediaCard({
             )}
             {isFav && (
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/55">
-                <Star size={12} weight="fill" className="text-yellow-400" />
+                <Star size={12} weight="fill" className="text-white" />
               </span>
             )}
           </div>

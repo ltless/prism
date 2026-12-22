@@ -101,7 +101,7 @@ export function FolderListSection({ folders, dragOverFolderId = null, onDragOver
     <>
       <div className="space-y-0.5">
         {folders.length === 0 ? (
-          !compact && <p className="text-[11px] text-muted-text/50 px-2.5 py-1.5">No folders yet</p>
+          !compact && <p className="px-3 py-1.5 text-[12px] text-muted-text/70">No folders yet</p>
         ) : (
           folders.map((folder) => {
             const color = FOLDER_COLORS[folder.color || "zinc"];
@@ -132,7 +132,7 @@ export function FolderListSection({ folders, dragOverFolderId = null, onDragOver
                     onBlur={commitRename}
                     placeholder="Folder name"
                     aria-label="Folder name"
-                    className="ml-10 mr-2 min-w-0 flex-1 rounded-full bg-transparent px-2.5 py-1 text-[13px] text-main-text outline-none ring-1 ring-main-text/12 focus:ring-main-text/35"
+                    className="glass-input mr-2 ml-10 h-9 min-w-0 flex-1 rounded-full px-3.5 text-[13px] text-main-text outline-none focus:ring-2 focus:ring-primary/40"
                   />
                 </div>
               );
@@ -200,7 +200,7 @@ export function FolderListSection({ folders, dragOverFolderId = null, onDragOver
                       type="button"
                       aria-label={`Delete ${folder.name}`}
                       onClick={(e) => handleDelete(folder.id, e)}
-                      className="flex h-6 w-6 items-center justify-center rounded-full text-muted-text hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer"
+                      className="flex h-6 w-6 items-center justify-center rounded-full text-muted-text hover:bg-main-text/6 hover:text-main-text cursor-pointer"
                     >
                       <Trash size={12} weight="light" />
                     </button>

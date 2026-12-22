@@ -3,16 +3,16 @@
 exports[`ErrorDisplay > renders title and message 1`] = `
 <div>
   <div
-    class="flex items-center justify-center min-h-screen bg-app-bg p-6"
+    class="relative flex items-center justify-center min-h-screen p-6"
   >
     <div
       class="text-center max-w-sm"
     >
       <div
-        class="w-10 h-10 bg-rose-500/8 rounded-md flex items-center justify-center mx-auto mb-4"
+        class="glass-chip mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-md"
       >
         <svg
-          class="text-rose-500"
+          class="text-main-text"
           fill="currentColor"
           height="20"
           viewBox="0 0 256 256"
@@ -42,16 +42,16 @@ exports[`ErrorDisplay > renders title and message 1`] = `
 exports[`ErrorDisplay > renders with action element 1`] = `
 <div>
   <div
-    class="flex items-center justify-center min-h-screen bg-app-bg p-6"
+    class="relative flex items-center justify-center min-h-screen p-6"
   >
     <div
       class="text-center max-w-sm"
     >
       <div
-        class="w-10 h-10 bg-rose-500/8 rounded-md flex items-center justify-center mx-auto mb-4"
+        class="glass-chip mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-md"
       >
         <svg
-          class="text-rose-500"
+          class="text-main-text"
           fill="currentColor"
           height="20"
           viewBox="0 0 256 256"
@@ -79,16 +79,16 @@ exports[`ErrorDisplay > renders with action element 1`] = `
 exports[`ErrorDisplay > renders without message 1`] = `
 <div>
   <div
-    class="flex items-center justify-center min-h-screen bg-app-bg p-6"
+    class="relative flex items-center justify-center min-h-screen p-6"
   >
     <div
       class="text-center max-w-sm"
     >
       <div
-        class="w-10 h-10 bg-rose-500/8 rounded-md flex items-center justify-center mx-auto mb-4"
+        class="glass-chip mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-md"
       >
         <svg
-          class="text-rose-500"
+          class="text-main-text"
           fill="currentColor"
           height="20"
           viewBox="0 0 256 256"

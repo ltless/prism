@@ -15,9 +15,9 @@ const COL_QUERIES: [string, number][] = [
  ["(min-width: 1024px)", 5],
  ["(min-width: 768px)", 3],
 ];
-const GAP = 16;
+export const MEDIA_GRID_GAP = 16;
 
-function useColumnCount(): number {
+export function useColumnCount(): number {
   const [cols, setCols] = useState(2);
   useEffect(() => {
     const ac = new AbortController();
@@ -36,6 +36,15 @@ function useColumnCount(): number {
   return cols;
 }
 
+// Shared by the flat grid and the timeline grid so both virtualizers space
+// rows identically. Mirrors the 4/5 card frame + p-1.5 shell in MediaCard.
+export function getMediaRowHeight(containerWidth: number, cols: number): number {
+  const w = containerWidth || 800;
+  const cellSize = (w - MEDIA_GRID_GAP * (cols - 1)) / cols;
+  const frame = (cellSize - 12) * 1.25 + 12;
+  return frame + MEDIA_GRID_GAP;
+}
+
 interface MediaGridProps {
   items: MediaItem[];
   selectedIds: Set<string>;
@@ -48,7 +57,7 @@ interface MediaGridProps {
   scrollRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-interface MediaCellProps {
+export interface MediaCellProps {
   item: MediaItem;
   isSelected: boolean;
   isCut: boolean;
@@ -62,7 +71,7 @@ interface MediaCellProps {
 // One grid cell. Memoized with stable handler props so a selection change only
 // re-renders the cells whose isSelected/isCut actually flipped — not the whole
 // visible window.
-const MediaCell = memo(function MediaCell({
+export const MediaCell = memo(function MediaCell({
   item, isSelected, isCut, folders, priority, onItemClick, onItemSelect, onDelete,
 }: MediaCellProps) {
   const handleClick = (e: React.MouseEvent) => onItemClick(item, e);
@@ -135,18 +144,11 @@ useEffect(() => {
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => {
-      const w = containerWidth || parentRef.current?.clientWidth || 800;
-      // Exact track width, no flooring: the skeleton grid renders the same
-      // cells in natural flow, so a rounded row step would drift the vertical
-      // gap off GAP over many rows and make the grid look different from the
-      // loading placeholder.
-      const cellSize = (w - GAP * (cols - 1)) / cols;
-      // Shell padding (p-1.5) around a 4/5 frame. ponytail: ratio is
-      // hardcoded to the card; change both together if the frame changes.
-      const frame = (cellSize - 12) * 1.25 + 12;
-      return frame + GAP;
-    },
+    // Exact track width, no flooring: the skeleton grid renders the same
+    // cells in natural flow, so a rounded row step would drift the vertical
+    // gap off the horizontal gap over many rows and make the grid look
+    // different from the loading placeholder.
+    estimateSize: () => getMediaRowHeight(containerWidth || parentRef.current?.clientWidth || 0, cols),
     overscan: 3,
   });
 

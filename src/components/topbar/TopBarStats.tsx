@@ -1,9 +1,7 @@
 "use client";
 
 function getStatusColor(val: number) {
-  if (val < 50) return "text-primary";
-  if (val < 80) return "text-amber-500";
-  return "text-rose-500";
+  return val < 80 ? "text-muted-text" : "text-main-text";
 }
 
 interface TopBarStatsProps {

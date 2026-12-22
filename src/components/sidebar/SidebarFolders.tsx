@@ -71,7 +71,7 @@ export function SidebarFolders({ folders, isExpanded }: SidebarFoldersProps) {
       </SidebarSectionLabel>
 
       {folders.length === 0 && isExpanded ? (
-        <p className="overflow-hidden whitespace-nowrap py-1 pl-10 text-[12px] text-muted-text">None yet</p>
+        <p className="overflow-hidden whitespace-nowrap px-3 py-1.5 text-[12px] text-muted-text/70">No folders yet</p>
       ) : (
         <FolderListSection
           folders={folders}

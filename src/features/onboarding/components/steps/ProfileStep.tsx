@@ -20,8 +20,8 @@ export function ProfileStep({ profileImage, coverImage, isUploading, onFileUploa
  <input type="file" className="hidden" ref={coverInputRef} onChange={(e) => onFileUpload(e, 'cover')} accept="image/*" />
  <input type="file" className="hidden" ref={profileInputRef} onChange={(e) => onFileUpload(e, 'profile')} accept="image/*" />
 
-  <div className="relative w-full rounded-[1.75rem] bg-black/[0.03] p-1.5 ring-1 ring-black/5 dark:bg-white/[0.04] dark:ring-white/10">
-  <div className="relative overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+  <div className="glass-soft relative w-full rounded-[1.75rem] p-1.5">
+  <div className="relative overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
   <button type="button" onClick={() => coverInputRef.current?.click()} aria-label="Upload cover photo" className="group relative block h-28 w-full cursor-pointer overflow-hidden">
   {coverImage ? (
   <Image src={`/api/v1/media/files/${coverImage}`} alt="Cover" fill sizes="(max-width: 768px) 100vw, 500px" className="object-cover transition-transform duration-700 ease-spring group-hover:scale-[1.03]" unoptimized priority />
@@ -31,7 +31,7 @@ export function ProfileStep({ profileImage, coverImage, isUploading, onFileUploa
   </div>
   )}
   <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity duration-500 ease-spring group-hover:opacity-100">
-  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-panel-bg">
+  <span className="glass-chip flex h-9 w-9 items-center justify-center rounded-full">
   <Camera size={15} weight="light" className="text-main-text" />
   </span>
   </span>

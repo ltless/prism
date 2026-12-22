@@ -24,8 +24,8 @@ export function SettingsGroup({
           )}
         </div>
       )}
-      <div className="rounded-[1.75rem] bg-black/[0.03] p-1.5 ring-1 ring-black/5 dark:bg-white/[0.04] dark:ring-white/10">
-        <div className="overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-panel-bg shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+      <div className="glass-soft rounded-[1.75rem] p-1.5">
+        <div className="glass-chip overflow-hidden rounded-[calc(1.75rem-0.375rem)]">
           {children}
         </div>
       </div>

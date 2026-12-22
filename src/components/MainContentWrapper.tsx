@@ -9,8 +9,8 @@ import { SIDEBAR_WIDTH, SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_TRANSITION_MS, SIDEBAR_
 const TopBar = dynamic(() => import("./TopBarClient").then(mod => mod.TopBar), {
   ssr: false,
   loading: () => (
-    <div className="sticky top-0 z-topbar w-full bg-app-bg px-4 md:px-6 py-2">
-      <div className="w-full h-8 bg-surface-bg/50 rounded-md animate-pulse" />
+    <div className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-topbar flex justify-center px-4 md:top-5 md:px-10 md:pl-[calc(var(--sidebar-w)+2.5rem)]">
+      <div className="glass-pill h-12 w-[min(42rem,100%)] animate-pulse rounded-full" />
     </div>
   ),
 });

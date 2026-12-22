@@ -27,7 +27,7 @@ function QuotaBlock({
   onChange: (v: number | null) => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-[1.5rem] bg-black/[0.03] p-4 ring-1 ring-black/5 dark:bg-white/[0.04] dark:ring-white/10">
+    <div className="glass-chip flex flex-col gap-3 rounded-[1.5rem] p-4">
       <div className="flex items-center gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-main-text text-app-bg">
           <Icon size={16} weight="light" />

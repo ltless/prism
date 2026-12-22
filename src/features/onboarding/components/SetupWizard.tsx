@@ -25,15 +25,15 @@ export function SetupWizard() {
   const StepIcon = step.icon;
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center gap-6 overflow-hidden bg-app-bg p-4 sm:p-6">
+    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center gap-6 overflow-hidden p-4 sm:p-6">
       <m.div
         key="wizard-frame"
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: [0.32, 0.72, 0, 1] }}
-        className="w-full max-w-2xl rounded-[2rem] bg-black/[0.03] p-1.5 ring-1 ring-black/5 dark:bg-white/[0.04] dark:ring-white/10"
+        className="glass-soft w-full max-w-2xl rounded-[2rem] p-1.5"
       >
-        <div className="overflow-hidden rounded-[calc(2rem-0.375rem)] bg-panel-bg shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+        <div className="glass-strong overflow-hidden rounded-[calc(2rem-0.375rem)]">
           <header className="px-7 pb-6 pt-7 sm:px-9 sm:pb-7 sm:pt-8">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -43,7 +43,7 @@ export function SetupWizard() {
                   <p className="text-[14px] font-medium tracking-tight text-main-text">Prism</p>
                 </div>
               </div>
-              <span className="rounded-full bg-black/[0.04] px-3 py-1.5 text-[11px] font-medium tabular-nums tracking-[0.14em] text-muted-text ring-1 ring-black/[0.05] dark:bg-white/[0.07] dark:ring-white/10">
+              <span className="glass-chip rounded-full px-3 py-1.5 text-[11px] font-medium tabular-nums tracking-[0.14em] text-muted-text">
                 {String(currentStep + 1).padStart(2, "0")} / {String(steps.length).padStart(2, "0")}
               </span>
             </div>
@@ -62,7 +62,7 @@ export function SetupWizard() {
                 transition={{ duration: 0.35, ease: [0.32, 0.72, 0, 1] }}
                 className="flex w-full flex-col items-center"
               >
-                <span className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-black/[0.04] text-main-text ring-1 ring-black/[0.05] dark:bg-white/[0.06] dark:ring-white/10">
+                <span className="glass-chip mb-6 flex h-12 w-12 items-center justify-center rounded-2xl text-main-text">
                   <StepIcon size={20} weight="light" />
                 </span>
 
@@ -114,7 +114,7 @@ export function SetupWizard() {
           {isCompleting ? (
             <Spinner size={11} className="animate-spin" />
           ) : (
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500/60" />
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-main-text/40" />
           )}
           System Encrypted
         </p>

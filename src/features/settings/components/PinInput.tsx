@@ -10,7 +10,7 @@ interface PinInputProps {
 }
 
 const keyCls =
-  "h-11 w-11 rounded-2xl bg-surface-bg text-[13px] font-medium text-main-text ring-1 ring-black/[0.06] transition-all duration-500 ease-spring hover:bg-black/[0.06] hover:text-main-text cursor-pointer select-none dark:bg-white/[0.05] dark:ring-white/[0.08] dark:hover:bg-white/[0.1]";
+  "glass-chip h-11 w-11 cursor-pointer select-none rounded-full text-[13px] font-medium tabular-nums text-main-text transition-all duration-500 ease-spring hover:bg-main-text/[0.08] hover:text-main-text";
 
 export function PinInput({ value, onChange, maxLength = 6, label, error }: PinInputProps) {
  const digits = value.split("");
@@ -50,7 +50,7 @@ export function PinInput({ value, onChange, maxLength = 6, label, error }: PinIn
  </div>
 
  {error && (
- <p className="text-[11px] text-rose-500 -mt-4">{error}</p>
+ <p className="text-[11px] text-muted-text -mt-4">{error}</p>
  )}
 
  {/* Numpad */}
@@ -92,7 +92,7 @@ export function PinInput({ value, onChange, maxLength = 6, label, error }: PinIn
  	onClick={handleClear}
  	disabled={value.length === 0}
  	aria-label="Clear"
- 	className={cn(keyCls, "text-muted-text hover:text-rose-500 disabled:cursor-not-allowed disabled:opacity-30")}
+ 	className={cn(keyCls, "text-muted-text hover:text-main-text disabled:cursor-not-allowed disabled:opacity-30")}
  >
  	✕
  </button>

@@ -20,8 +20,8 @@ vi.mock('../../hooks/useReducedMotion', () => ({ default: vi.fn(() => false), us
 
 describe('ConfirmModal', () => {
   it('renders when open', () => {
-    const { container } = render(<ConfirmModal isOpen={true} title="Delete item" message="Are you sure?" onConfirm={vi.fn()} onCancel={vi.fn()} />);
-    expect(container).toMatchSnapshot();
+    const { getByRole } = render(<ConfirmModal isOpen={true} title="Delete item" message="Are you sure?" onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(getByRole('dialog')).toMatchSnapshot();
   });
 
   it('does not render when closed', () => {

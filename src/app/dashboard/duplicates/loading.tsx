@@ -1,7 +1,7 @@
 export default function DuplicatesLoading() {
   return (
-    <div className="flex-1 p-4 md:p-6 space-y-5">
-      <div className="h-6 w-28 bg-surface-bg rounded-md animate-pulse" />
+    <div className="flex-1 space-y-5 px-4 pb-mobile-nav pt-20 md:px-10 md:pb-28 md:pt-24">
+      <div className="h-6 w-28 animate-pulse rounded-full bg-surface-bg" />
       <div className="flex items-center gap-4 py-2">
         <div className="h-4 w-14 bg-surface-bg/60 rounded-md animate-pulse" />
         <div className="h-4 w-18 bg-surface-bg/60 rounded-md animate-pulse" />

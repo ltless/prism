@@ -11,7 +11,7 @@ describe("isNavActive", () => {
     })).toBe(true);
   });
 
-  it("library stays inactive inside a folder or a view", () => {
+  it("library stays active for its in-page modes but not inside a folder", () => {
     expect(isNavActive({
       itemPath: "/dashboard",
       pathname: "/dashboard",
@@ -22,6 +22,24 @@ describe("isNavActive", () => {
       itemPath: "/dashboard",
       pathname: "/dashboard",
       viewParam: "recent",
+      activeFolderId: null,
+    })).toBe(true);
+    expect(isNavActive({
+      itemPath: "/dashboard",
+      pathname: "/dashboard",
+      viewParam: "timeline",
+      activeFolderId: null,
+    })).toBe(true);
+    expect(isNavActive({
+      itemPath: "/dashboard",
+      pathname: "/dashboard",
+      viewParam: "timeline",
+      activeFolderId: "abc",
+    })).toBe(false);
+    expect(isNavActive({
+      itemPath: "/dashboard",
+      pathname: "/dashboard",
+      viewParam: "unknown",
       activeFolderId: null,
     })).toBe(false);
   });
@@ -39,6 +57,27 @@ describe("isNavActive", () => {
       viewParam: "favorite",
       activeFolderId: null,
     })).toBe(false);
+  });
+
+  it("timeline query still matches generic query nav while keeping library active", () => {
+    expect(isNavActive({
+      itemPath: "/dashboard?v=timeline",
+      pathname: "/dashboard",
+      viewParam: "timeline",
+      activeFolderId: null,
+    })).toBe(true);
+    expect(isNavActive({
+      itemPath: "/dashboard?v=timeline",
+      pathname: "/dashboard",
+      viewParam: "recent",
+      activeFolderId: null,
+    })).toBe(false);
+    expect(isNavActive({
+      itemPath: "/dashboard",
+      pathname: "/dashboard",
+      viewParam: "timeline",
+      activeFolderId: null,
+    })).toBe(true);
   });
 
   it("non-query paths match only their own pathname", () => {

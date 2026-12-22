@@ -4,7 +4,7 @@ import { Spinner } from "@phosphor-icons/react";
 import { PinInput } from "./PinInput";
 
 const ghostBtn =
-  "flex-1 rounded-full bg-black/[0.04] px-3 py-1.5 text-[12px] font-medium text-muted-text ring-1 ring-black/[0.05] transition-all duration-500 ease-spring hover:text-main-text cursor-pointer dark:bg-white/[0.07] dark:ring-white/[0.08]";
+  "glass-chip h-10 flex-1 rounded-full px-3 text-[12px] font-medium text-muted-text transition-all duration-500 ease-spring hover:bg-main-text/[0.06] hover:text-main-text cursor-pointer";
 
 function ActionButton(props: {
   loading: boolean;
@@ -20,8 +20,8 @@ function ActionButton(props: {
       onClick={onClick}
       disabled={disabled}
       className={danger
-        ? "flex-1 rounded-full bg-rose-500 px-3 py-1.5 text-[12px] font-medium text-white transition-colors duration-500 ease-spring hover:bg-rose-600 disabled:opacity-40 cursor-pointer"
-        : "flex-1 rounded-full bg-primary px-3 py-1.5 text-[12px] font-medium text-primary-foreground transition-all duration-500 ease-spring hover:opacity-90 disabled:opacity-40 cursor-pointer"}
+        ? "h-10 flex-1 cursor-pointer rounded-full bg-main-text px-3 text-[12px] font-medium text-app-bg transition-opacity duration-500 ease-spring hover:opacity-90 disabled:opacity-40"
+        : "h-10 flex-1 cursor-pointer rounded-full bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-all duration-500 ease-spring hover:opacity-90 disabled:opacity-40"}
     >
       {loading ? <Spinner size={12} weight="light" className="mx-auto animate-spin" /> : label}
     </button>
@@ -30,8 +30,8 @@ function ActionButton(props: {
 
 function Step({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-4">
-      <p className="text-[12px] text-muted-text">{title}</p>
+    <div className="flex flex-col items-center gap-5">
+      <p className="max-w-[32ch] text-center text-[12px] leading-relaxed text-muted-text">{title}</p>
       {children}
     </div>
   );

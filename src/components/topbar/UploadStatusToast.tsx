@@ -37,9 +37,9 @@ function toastVariant(isUploading: boolean, result: UploadStatusToastProps["uplo
   }
   const isPartial = !result?.success && (result?.successCount ?? 0) > 0;
   if (isPartial) {
-    return { border: "border-amber-500/20", iconBg: "bg-amber-500/10 text-amber-500", header: "Partial", Icon: Warning, iconProps: { weight: "fill" } };
+    return { border: "border-main-text/10", iconBg: "bg-main-text/[0.06] text-main-text", header: "Partial", Icon: Warning, iconProps: { weight: "fill" } };
   }
-  return { border: "border-rose-500/20", iconBg: "bg-rose-500/10 text-rose-500", header: "Failed", Icon: Warning, iconProps: { weight: "fill" } };
+  return { border: "border-main-text/10", iconBg: "bg-main-text/[0.06] text-main-text", header: "Failed", Icon: Warning, iconProps: { weight: "fill" } };
 }
 
 export function UploadStatusToast({ isUploading, uploadProgress, uploadResult, waitingCount, onDismiss }: UploadStatusToastProps) {
@@ -48,6 +48,8 @@ export function UploadStatusToast({ isUploading, uploadProgress, uploadResult, w
   if (typeof window === "undefined") return null;
 
   const { border, iconBg, header, Icon, iconProps } = toastVariant(isUploading, uploadResult);
+
+  if (typeof document === "undefined") return null;
 
   return createPortal(
     <AnimatePresence mode="wait">
@@ -71,7 +73,7 @@ export function UploadStatusToast({ isUploading, uploadProgress, uploadResult, w
         )}
 
         <div className={cn(
-          "w-full p-2.5 rounded-md border shadow-elevated flex flex-col gap-2 bg-panel-bg overflow-hidden relative",
+          "glass-strong relative flex w-full flex-col gap-2 overflow-hidden rounded-2xl p-2.5",
           border
         )}>
           <div className="flex items-start gap-2.5">

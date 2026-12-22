@@ -19,15 +19,15 @@ const WB_PRESETS = [
 function stateFor(value: number) {
   if (value === 0) return { cls: "text-muted-text", label: "Neutral" };
   return value > 0
-    ? { cls: "text-amber-400", label: "Warm" }
-    : { cls: "text-sky-400", label: "Cool" };
+    ? { cls: "text-main-text", label: "Warm" }
+    : { cls: "text-muted-text", label: "Cool" };
 }
 
 function tintStateFor(value: number) {
   if (value === 0) return { cls: "text-muted-text", label: "Neutral" };
   return value > 0
-    ? { cls: "text-fuchsia-400", label: "Magenta" }
-    : { cls: "text-emerald-400", label: "Green" };
+    ? { cls: "text-main-text", label: "Magenta" }
+    : { cls: "text-muted-text", label: "Green" };
 }
 
 function WbBadge({ icon, value, stateOf }: {

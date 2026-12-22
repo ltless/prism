@@ -603,6 +603,137 @@ func TestService_GetDashboard_Pagination(t *testing.T) {
 	}
 }
 
+func TestService_GetDashboard_TimelineOrderAndBuckets(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+
+	janA := time.Date(2024, 1, 10, 12, 0, 0, 0, time.UTC).Unix()
+	febA := time.Date(2024, 2, 2, 12, 0, 0, 0, time.UTC).Unix()
+	// 2024-01-31T18:00Z is 2024-02-01 01:00 in Asia/Jakarta.
+	edge := time.Date(2024, 1, 31, 18, 0, 0, 0, time.UTC).Unix()
+	// Uploads pass epoch milliseconds via EXIF; upload path uses seconds.
+	msCaptured := time.Date(2024, 2, 15, 12, 0, 0, 0, time.UTC).UnixMilli()
+
+	for i, it := range []struct {
+		path     string
+		hash     string
+		captured *int64
+	}{
+		{"jan.jpg", "tl-jan", &janA},
+		{"feb.jpg", "tl-feb", &febA},
+		{"edge.jpg", "tl-edge", &edge},
+		{"ms.jpg", "tl-ms", &msCaptured},
+	} {
+		if _, _, err := svc.Create(ctx, "test-user", "", it.path, it.path, "image/jpeg", it.hash, 100, nil, nil, it.captured, nil, nil, nil); err != nil {
+			t.Fatalf("create %d: %v", i, err)
+		}
+	}
+	// Upload-only item: effective date falls back to created_at.
+	if _, _, err := svc.Create(ctx, "test-user", "", "upload.jpg", "upload.jpg", "image/jpeg", "tl-upload", 100, nil, nil, nil, nil, nil, nil); err != nil {
+		t.Fatalf("create upload-only: %v", err)
+	}
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	defer tdb.Close()
+	uploadMs := time.Date(2024, 3, 5, 12, 0, 0, 0, time.UTC).UnixMilli()
+	if _, err := tdb.Exec(ctx, `UPDATE media SET created_at = $1 WHERE file_path = 'upload.jpg'`, uploadMs); err != nil {
+		t.Fatalf("age upload-only item: %v", err)
+	}
+
+	resp, err := svc.GetDashboard(ctx, "test-user", DashboardParams{Sort: "timeline", Timezone: "UTC", Limit: 10, Page: 1})
+	if err != nil {
+		t.Fatalf("GetDashboard timeline: %v", err)
+	}
+	wantOrder := []string{"upload.jpg", "ms.jpg", "feb.jpg", "edge.jpg", "jan.jpg"}
+	if len(resp.Items) != len(wantOrder) {
+		t.Fatalf("expected %d items, got %d", len(wantOrder), len(resp.Items))
+	}
+	for i, want := range wantOrder {
+		if resp.Items[i].FilePath != want {
+			t.Fatalf("timeline order[%d] = %s, want %s", i, resp.Items[i].FilePath, want)
+		}
+	}
+	wantUTC := []TimelineBucket{{2024, 3, 1}, {2024, 2, 2}, {2024, 1, 2}}
+	assertBuckets(t, resp.Timeline, wantUTC)
+
+	// The same instant buckets differently in a non-UTC zone.
+	jakarta, err := svc.GetDashboard(ctx, "test-user", DashboardParams{Sort: "timeline", Timezone: "Asia/Jakarta", Limit: 10, Page: 1})
+	if err != nil {
+		t.Fatalf("GetDashboard Jakarta: %v", err)
+	}
+	assertBuckets(t, jakarta.Timeline, []TimelineBucket{{2024, 3, 1}, {2024, 2, 3}, {2024, 1, 1}})
+
+	// Unknown zones must not fail the request; fall back to UTC.
+	bogus, err := svc.GetDashboard(ctx, "test-user", DashboardParams{Sort: "timeline", Timezone: "Mars/Olympus", Limit: 10, Page: 1})
+	if err != nil {
+		t.Fatalf("GetDashboard unknown tz: %v", err)
+	}
+	assertBuckets(t, bogus.Timeline, wantUTC)
+
+	// summary=true returns only the buckets (no item payload).
+	summary, err := svc.GetDashboard(ctx, "test-user", DashboardParams{Sort: "timeline", SummaryOnly: true, Timezone: "UTC"})
+	if err != nil {
+		t.Fatalf("GetDashboard summary: %v", err)
+	}
+	if len(summary.Items) != 0 || summary.Total != 0 {
+		t.Fatalf("summary should skip items, got items=%d total=%d", len(summary.Items), summary.Total)
+	}
+	assertBuckets(t, summary.Timeline, wantUTC)
+}
+
+func assertBuckets(t *testing.T, got, want []TimelineBucket) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("buckets = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("bucket[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestService_GetDashboard_AllFolders(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	defer tdb.Close()
+	if _, err := tdb.Exec(ctx, `INSERT INTO folders (id, user_id, name) VALUES ($1, $2, $3)`, "folder-tl", "test-user", "Trips"); err != nil {
+		t.Fatalf("insert folder: %v", err)
+	}
+	if _, _, err := svc.Create(ctx, "test-user", "", "inbox.jpg", "Inbox", "image/jpeg", "tl-inbox", 100, nil, nil, nil, nil, nil, nil); err != nil {
+		t.Fatalf("create inbox: %v", err)
+	}
+	if _, _, err := svc.Create(ctx, "test-user", "folder-tl", "filed.jpg", "Filed", "image/jpeg", "tl-filed", 100, nil, nil, nil, nil, nil, nil); err != nil {
+		t.Fatalf("create filed: %v", err)
+	}
+
+	root := ""
+	inboxOnly, err := svc.GetDashboard(ctx, "test-user", DashboardParams{FolderID: &root, Limit: 10, Page: 1})
+	if err != nil {
+		t.Fatalf("GetDashboard inbox: %v", err)
+	}
+	if inboxOnly.Total != 1 {
+		t.Fatalf("inbox view expected 1 item, got %d", inboxOnly.Total)
+	}
+
+	all, err := svc.GetDashboard(ctx, "test-user", DashboardParams{FolderID: &root, AllFolders: true, Sort: "timeline", Limit: 10, Page: 1})
+	if err != nil {
+		t.Fatalf("GetDashboard all folders: %v", err)
+	}
+	if all.Total != 2 || len(all.Items) != 2 {
+		t.Fatalf("all-folders timeline expected 2 items, got total=%d items=%d", all.Total, len(all.Items))
+	}
+}
+
 // Regression: buildEditorMetadata used to silently drop the user's stored
 // metadata when the stored JSON was corrupt.
 func TestBuildEditorMetadata_CorruptExisting(t *testing.T) {

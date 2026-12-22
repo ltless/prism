@@ -12,7 +12,7 @@ export default function EditorPage() {
 
   if (!item) {
     return (
-      <div className="flex flex-col w-full h-screen bg-app-bg">
+      <div className="flex h-screen w-full flex-col bg-app-bg/60 backdrop-blur-2xl">
         <div className="flex-1 flex flex-col items-center justify-center gap-3 text-muted-text">
           <ImageSquare size={32} weight="light" className="opacity-20" />
           <div className="text-center">

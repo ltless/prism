@@ -4,7 +4,7 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Image as ImageIcon, Video, X } from "@phosphor-icons/react";
 import { cn } from "@/core/utils/cn";
 
-const chip = "flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-main-text/[0.04] ring-1 ring-main-text/[0.06] text-[12px] text-muted-text hover:text-main-text cursor-pointer";
+const chip = "glass-chip flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[12px] text-muted-text hover:text-main-text";
 
 /** By name matches the file title. Describe also matches AI tags. */
 export function SearchModeToggle({ mode }: { mode: "name" | "describe" }) {
@@ -21,11 +21,11 @@ export function SearchModeToggle({ mode }: { mode: "name" | "describe" }) {
 
   const tab = (active: boolean) => cn(
     "h-7 px-3 rounded-full text-[12px] cursor-pointer",
-    active ? "bg-panel-bg text-main-text shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]" : "text-muted-text hover:text-main-text",
+    active ? "glass-chip text-main-text" : "text-muted-text hover:text-main-text",
   );
 
   return (
-    <div role="group" aria-label="Search mode" className="inline-flex items-center gap-0.5 rounded-full bg-main-text/[0.04] p-1 ring-1 ring-main-text/[0.06]">
+    <div role="group" aria-label="Search mode" className="glass-soft inline-flex items-center gap-0.5 rounded-full p-1">
       <button type="button" aria-pressed={mode === "name"} onClick={() => setMode("name")} className={tab(mode === "name")}>
         By name
       </button>

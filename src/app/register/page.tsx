@@ -60,14 +60,14 @@ export default function RegisterPage() {
 
   if (success) {
     return (
-      <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-app-bg p-6">
+      <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden p-6">
         <m.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, ease: [0.32, 0.72, 0, 1] }}
-          className="flex w-full max-w-sm flex-col items-center gap-6 rounded-[2rem] bg-black/[0.03] p-1.5 text-center ring-1 ring-black/5 dark:bg-white/[0.04] dark:ring-white/10"
+          className="glass-soft flex w-full max-w-sm flex-col items-center gap-6 rounded-[2rem] p-1.5 text-center"
         >
-          <div className="flex w-full flex-col items-center gap-5 rounded-[calc(2rem-0.375rem)] bg-panel-bg px-8 py-12 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+          <div className="glass-strong flex w-full flex-col items-center gap-5 rounded-[calc(2rem-0.375rem)] px-8 py-12">
             <BrandLogo size={44} />
             <m.span
               initial={{ scale: 0.6, opacity: 0 }}

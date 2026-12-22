@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { SquaresFour, Lock, Trash, DotsThree, Clock, Star, PencilSimple, Copy, Plus, X } from "@phosphor-icons/react";
+import { SquaresFour, Lock, Trash, DotsThree, PencilSimple, Copy, Plus, X } from "@phosphor-icons/react";
 import { m, AnimatePresence } from "motion/react";
 import { cn } from "@/core/utils/cn";
 import type { Folder as FolderType } from "@/features/media/types";
@@ -36,7 +36,7 @@ export function MobileBottomNav({ folders }: { folders: FolderType[] }) {
         aria-label="Primary"
         className="md:hidden fixed bottom-0 inset-x-0 z-mobile-sidebar px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pointer-events-none"
       >
-        <div className="pointer-events-auto flex h-16 items-center justify-around rounded-full bg-panel-bg p-1.5 ring-1 ring-main-text/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_16px_40px_rgba(10,10,11,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_16px_40px_rgba(0,0,0,0.4)]">
+        <div className="glass-pill pointer-events-auto flex h-16 items-center justify-around rounded-full p-1.5">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = tab.match(pathname);
@@ -95,7 +95,7 @@ export function MobileBottomNav({ folders }: { folders: FolderType[] }) {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               onClick={() => setMoreOpen(false)}
-              className="fixed inset-0 z-modal-backdrop bg-black/40 md:hidden"
+              className="glass-overlay fixed inset-0 z-modal-backdrop md:hidden"
             />
             <m.div
               role="dialog"
@@ -105,10 +105,10 @@ export function MobileBottomNav({ folders }: { folders: FolderType[] }) {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ duration: 0.5, ease: [0.32, 0.72, 0, 1] }}
-              className="fixed inset-x-2 bottom-2 z-modal flex max-h-[75vh] flex-col overflow-hidden rounded-[1.6rem] bg-panel-bg p-1.5 ring-1 ring-main-text/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_-20px_60px_rgba(10,10,11,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] pb-[env(safe-area-inset-bottom)]"
+              className="glass-strong fixed inset-x-2 bottom-2 z-modal flex max-h-[75vh] flex-col overflow-hidden rounded-[2rem] p-1.5 pb-[env(safe-area-inset-bottom)]"
             >
               <div className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-main-text/15" />
-              <div className="flex h-11 shrink-0 items-center justify-between px-4">
+              <div className="flex h-12 shrink-0 items-center justify-between px-4">
                 <h2 id="mobile-more-title" className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-text">More</h2>
                 <button
                   type="button"
@@ -120,52 +120,34 @@ export function MobileBottomNav({ folders }: { folders: FolderType[] }) {
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto custom-scroll px-2 pb-3">
-                <p className="mb-1 px-3 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-text/80">Views</p>
-                <Link
-                  href="/dashboard?v=recent"
-                  className="flex h-10 items-center gap-2.5 rounded-full pl-2 pr-2.5 text-muted-text hover:bg-main-text/5 hover:text-main-text"
-                >
-                  <Clock size={16} weight="light" />
-                  <span className="text-[12px] font-medium">Recent</span>
-                </Link>
-                <Link
-                  href="/dashboard?v=favorite"
-                  className="flex h-10 items-center gap-2.5 rounded-full pl-2 pr-2.5 text-muted-text hover:bg-main-text/5 hover:text-main-text"
-                >
-                  <Star size={16} weight="light" />
-                  <span className="text-[12px] font-medium">Favorite</span>
-                </Link>
-
-                <div className="h-px bg-main-border/50 mx-3 my-2" />
-
+              <div className="custom-scroll flex-1 overflow-y-auto px-2 pb-3">
                 <p className="mb-1 px-3 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-text/80">Folders</p>
                 <FolderListSection folders={folders} />
                 <button
                   type="button"
                   onClick={() => setShowFolderModal(true)}
-                  className="flex h-10 w-full items-center gap-2.5 rounded-full pl-2 pr-2.5 text-muted-text hover:bg-main-text/5 hover:text-main-text"
+                  className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-full px-3 text-muted-text hover:bg-main-text/5 hover:text-main-text"
                 >
                   <Plus size={16} weight="regular" />
-                  <span className="text-[12px] font-medium">New folder</span>
+                  <span className="text-[13px] font-medium">New folder</span>
                 </button>
 
-                <div className="h-px bg-main-border/50 mx-3 my-2" />
+                <div className="mx-3 my-2 h-px bg-main-border/50" />
 
                 <p className="mb-1 px-3 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-text/80">Tools</p>
                 <Link
                   href="/editor"
-                  className="flex h-10 items-center gap-2.5 rounded-full pl-2 pr-2.5 text-muted-text hover:bg-main-text/5 hover:text-main-text"
+                  className="flex h-11 items-center gap-3 rounded-full px-3 text-muted-text hover:bg-main-text/5 hover:text-main-text"
                 >
                   <PencilSimple size={16} weight="light" />
-                  <span className="text-[12px] font-medium">Editor</span>
+                  <span className="text-[13px] font-medium">Editor</span>
                 </Link>
                 <Link
                   href="/dashboard/duplicates"
-                  className="flex h-10 items-center gap-2.5 rounded-full pl-2 pr-2.5 text-muted-text hover:bg-main-text/5 hover:text-main-text"
+                  className="flex h-11 items-center gap-3 rounded-full px-3 text-muted-text hover:bg-main-text/5 hover:text-main-text"
                 >
                   <Copy size={16} weight="light" />
-                  <span className="text-[12px] font-medium">Duplicates</span>
+                  <span className="text-[13px] font-medium">Duplicates</span>
                 </Link>
               </div>
             </m.div>

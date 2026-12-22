@@ -17,8 +17,8 @@ export function VaultStep({ pin, onPinChange }: VaultStepProps) {
  maxLength={6}
  />
 
- <p className="flex items-start gap-2.5 rounded-[1.25rem] bg-emerald-500/[0.07] p-4 text-left ring-1 ring-emerald-500/15">
- <ShieldCheck className="mt-px shrink-0 text-emerald-500" size={15} weight="light" />
+ <p className="glass-chip flex items-start gap-2.5 rounded-[1.25rem] p-4 text-left">
+ <ShieldCheck className="mt-px shrink-0 text-main-text" size={15} weight="light" />
  <span className="text-[12px] leading-relaxed text-muted-text">
  Your PIN is hashed and stored locally. It is required to open private media.
  </span>

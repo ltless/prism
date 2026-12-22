@@ -8,9 +8,18 @@ import (
 )
 
 type DashboardResponse struct {
-	Items        []MediaItem    `json:"items"`
-	Total        int            `json:"total"`
-	FolderCounts map[string]int `json:"folderCounts"`
+	Items        []MediaItem      `json:"items"`
+	Total        int              `json:"total"`
+	FolderCounts map[string]int   `json:"folderCounts"`
+	Timeline     []TimelineBucket `json:"timeline,omitempty"`
+}
+
+// TimelineBucket is the number of deduped media items landing in one local
+// year/month when ordered by capture time (falling back to upload time).
+type TimelineBucket struct {
+	Year  int `json:"year"`
+	Month int `json:"month"`
+	Count int `json:"count"`
 }
 
 type DashboardParams struct {
@@ -20,11 +29,27 @@ type DashboardParams struct {
 	MinScore   float64
 	Page       int
 	Limit      int
+	// AllFolders drops the folder filter so the timeline can span the whole
+	// library instead of just the unfiled inbox.
+	AllFolders bool
+	// Sort switches the item order. "timeline" orders by effective capture
+	// time (captured_at, falling back to created_at) and enables Timeline.
+	Sort string
+	// SummaryOnly skips items and folder counts, returning only Timeline.
+	SummaryOnly bool
+	// Timezone is an IANA zone used to bucket Timeline; unknown zones fall
+	// back to UTC.
+	Timezone string
 	// IncludeVault admits vault items. Set by the handler only when a valid
 	// vault-unlock token is present; otherwise the dashboard would be a side
 	// channel to enumerate vault media.
 	IncludeVault bool
 }
+
+// Timestamps in media rows are epoch seconds from the upload path and epoch
+// milliseconds from the column defaults, so normalize both to ms before
+// ordering or bucketing.
+const timelineEffectiveMsSQL = `(CASE WHEN COALESCE(captured_at, created_at) < 100000000000 THEN COALESCE(captured_at, created_at) * 1000 ELSE COALESCE(captured_at, created_at) END)`
 
 func (s *Service) GetDashboard(ctx context.Context, userID string, params DashboardParams) (*DashboardResponse, error) {
 	tdb, err := s.pool.Get(ctx, userID)
@@ -50,7 +75,7 @@ func (s *Service) GetDashboard(ctx context.Context, userID string, params Dashbo
 		where = append(where, "is_vault = FALSE")
 	}
 
-	if params.FolderID != nil && len(params.Categories) == 0 {
+	if !params.AllFolders && params.FolderID != nil && len(params.Categories) == 0 {
 		if *params.FolderID == "" {
 			where = append(where, "folder_id IS NULL")
 		} else {
@@ -63,14 +88,48 @@ func (s *Service) GetDashboard(ctx context.Context, userID string, params Dashbo
 		where = append(where, "is_favorite = TRUE")
 	}
 
-	var items []MediaItem
-	var total int
-
 	if len(params.Categories) > 0 {
-		items, total, err = s.querySmartFolderMedia(ctx, tdb, userID, params, where, args, argIdx, offset)
-	} else {
-		items, total, err = s.queryDedupedMedia(ctx, tdb, where, args, params.Limit, offset)
+		catPlaceholders := make([]string, len(params.Categories))
+		for i, cat := range params.Categories {
+			catPlaceholders[i] = fmt.Sprintf("$%d", argIdx)
+			args = append(args, cat)
+			argIdx++
+		}
+		minScoreIdx := argIdx
+		args = append(args, params.MinScore)
+		argIdx++
+
+		// Inline the tag match as a subquery instead of materializing the ID
+		// list in Go and re-inlining it as N placeholders: a broad
+		// category/score match could pull tens of thousands of IDs into memory
+		// and blow up the follow-up query text. IN (subquery) is
+		// set-equivalent here (F9).
+		where = append(where, fmt.Sprintf(`id IN (
+			SELECT DISTINCT media_id FROM media_tags
+			WHERE user_id = $1 AND category IN (%s) AND score >= $%d
+		)`, strings.Join(catPlaceholders, ","), minScoreIdx))
 	}
+
+	timelineSort := params.Sort == "timeline"
+	var buckets []TimelineBucket
+	if timelineSort {
+		buckets, err = queryTimelineBuckets(ctx, tdb, where, args, params.Timezone)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if params.SummaryOnly {
+		if buckets == nil {
+			buckets = []TimelineBucket{}
+		}
+		return &DashboardResponse{Items: []MediaItem{}, FolderCounts: map[string]int{}, Timeline: buckets}, nil
+	}
+
+	orderBy := "created_at DESC, id DESC"
+	if timelineSort {
+		orderBy = timelineEffectiveMsSQL + " DESC NULLS LAST, id DESC"
+	}
+	items, total, err := s.queryDedupedMedia(ctx, tdb, where, args, params.Limit, offset, orderBy)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +143,7 @@ func (s *Service) GetDashboard(ctx context.Context, userID string, params Dashbo
 		return nil, fmt.Errorf("folder counts: %w", err)
 	}
 
-	return &DashboardResponse{Items: items, Total: total, FolderCounts: folderCounts}, nil
+	return &DashboardResponse{Items: items, Total: total, FolderCounts: folderCounts, Timeline: buckets}, nil
 }
 
 const dashboardSelectCols = `id, title, file_path, mime_type, size, width, height, hash,
@@ -92,8 +151,8 @@ const dashboardSelectCols = `id, title, file_path, mime_type, size, width, heigh
 	metadata, duration, transcode_status`
 
 // queryDedupedMedia returns one row per hash — the earliest upload — for the
-// plain (non-smart) dashboard view.
-func (s *Service) queryDedupedMedia(ctx context.Context, tdb *db.TenantDB, where []string, args []interface{}, limit, offset int) ([]MediaItem, int, error) {
+// dashboard view, ordered by orderBy on the deduped set.
+func (s *Service) queryDedupedMedia(ctx context.Context, tdb *db.TenantDB, where []string, args []interface{}, limit, offset int, orderBy string) ([]MediaItem, int, error) {
 	whereClause := strings.Join(where, " AND ")
 
 	var total int
@@ -107,54 +166,52 @@ func (s *Service) queryDedupedMedia(ctx context.Context, tdb *db.TenantDB, where
 	q := fmt.Sprintf(`SELECT %s FROM (
 		SELECT DISTINCT ON (hash) %s FROM media WHERE %s
 		ORDER BY hash, created_at ASC, id ASC
-	) AS deduped ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d`,
-		dashboardSelectCols, dashboardSelectCols, whereClause, limit, offset)
+	) AS deduped ORDER BY %s LIMIT %d OFFSET %d`,
+		dashboardSelectCols, dashboardSelectCols, whereClause, orderBy, limit, offset)
 
 	items, err := scanMediaRows(ctx, tdb, q, args)
 	return items, total, err
 }
 
-// querySmartFolderMedia intersects category/score-matching tag IDs with the
-// base dashboard filters, then returns deduped, offset-paged media.
-func (s *Service) querySmartFolderMedia(ctx context.Context, tdb *db.TenantDB, userID string, params DashboardParams, where []string, args []interface{}, argIdx, offset int) ([]MediaItem, int, error) {
-	tagArgs := []interface{}{userID} // $1 = user_id
-	catPlaceholders := make([]string, len(params.Categories))
-	for i, cat := range params.Categories {
-		catPlaceholders[i] = fmt.Sprintf("$%d", i+2)
-		tagArgs = append(tagArgs, cat)
-	}
-	minScoreIdx := len(params.Categories) + 2
-	tagArgs = append(tagArgs, params.MinScore)
-
-	// Inline the tag match as a subquery instead of materializing the ID list
-	// in Go and re-inlining it as N placeholders: a broad category/score
-	// match could pull tens of thousands of IDs into memory and blow up the
-	// follow-up query text. IN (subquery) is set-equivalent here (F9).
-	idSubquery := fmt.Sprintf(`id IN (
-		SELECT DISTINCT media_id FROM media_tags
-		WHERE user_id = $1 AND category IN (%s) AND score >= $%d
-	)`, strings.Join(catPlaceholders, ","), minScoreIdx)
-
-	where = append(where, idSubquery)
-	args = append(args, tagArgs[1:]...) // $1 (user_id) already present in base args
+// queryTimelineBuckets aggregates deduped items into local year/month buckets
+// for the quick-jump rail. PostgreSQL resolves the IANA zone so DST boundaries
+// bucket the same way the browser does; an unknown zone falls back to UTC.
+func queryTimelineBuckets(ctx context.Context, tdb *db.TenantDB, where []string, args []interface{}, timezone string) ([]TimelineBucket, error) {
 	whereClause := strings.Join(where, " AND ")
-
-	var total int
-	if err := tdb.QueryRow(ctx,
-		fmt.Sprintf("SELECT COUNT(DISTINCT hash) FROM media WHERE %s", whereClause),
-		args...,
-	).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("count deduped media: %w", err)
-	}
-
-	q := fmt.Sprintf(`SELECT %s FROM (
-		SELECT DISTINCT ON (hash) %s FROM media WHERE %s
+	tzParam := len(args) + 1
+	q := fmt.Sprintf(`WITH deduped AS (
+		SELECT DISTINCT ON (hash) %s AS ts FROM media WHERE %s
 		ORDER BY hash, created_at ASC, id ASC
-	) AS deduped ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d`,
-		dashboardSelectCols, dashboardSelectCols, whereClause, params.Limit, offset)
+	)
+	SELECT EXTRACT(YEAR FROM to_timestamp(ts / 1000.0) AT TIME ZONE COALESCE((SELECT name FROM pg_timezone_names WHERE name = $%d), 'UTC'))::int,
+		EXTRACT(MONTH FROM to_timestamp(ts / 1000.0) AT TIME ZONE COALESCE((SELECT name FROM pg_timezone_names WHERE name = $%d), 'UTC'))::int,
+		COUNT(*)::int
+	FROM deduped
+	WHERE ts IS NOT NULL AND ts > 0
+	GROUP BY 1, 2
+	ORDER BY 1 DESC, 2 DESC`, timelineEffectiveMsSQL, whereClause, tzParam, tzParam)
 
-	items, err := scanMediaRows(ctx, tdb, q, args)
-	return items, total, err
+	queryArgs := make([]interface{}, 0, len(args)+1)
+	queryArgs = append(queryArgs, args...)
+	queryArgs = append(queryArgs, timezone)
+	rows, err := tdb.Query(ctx, q, queryArgs...)
+	if err != nil {
+		return nil, fmt.Errorf("query timeline buckets: %w", err)
+	}
+	defer rows.Close()
+
+	buckets := []TimelineBucket{}
+	for rows.Next() {
+		var b TimelineBucket
+		if err := rows.Scan(&b.Year, &b.Month, &b.Count); err != nil {
+			return nil, fmt.Errorf("scan timeline bucket: %w", err)
+		}
+		buckets = append(buckets, b)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("timeline buckets rows: %w", err)
+	}
+	return buckets, nil
 }
 
 func computeFolderCounts(ctx context.Context, tdb *db.TenantDB, userID string, includeVault bool) (map[string]int, error) {

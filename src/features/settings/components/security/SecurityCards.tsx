@@ -83,7 +83,7 @@ function VaultPinSection() {
       ) : (
         <>
           <p className="flex items-center gap-2 text-[13px] text-main-text">
-            <span className={cn("h-1.5 w-1.5 rounded-full", hasPin ? "bg-emerald-500" : "bg-amber-500")} />
+            <span className={cn("h-1.5 w-1.5 rounded-full", hasPin ? "bg-main-text" : "bg-muted-text/50")} />
             {hasPin ? "PIN is on" : "No PIN set"}
           </p>
           <div className="flex gap-2">

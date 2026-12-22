@@ -81,9 +81,9 @@ export function UserMenu({ session, onOpenSettings, onOpenChange, visible = true
         <div
           role="menu"
           aria-label="User menu"
-          className="absolute right-0 top-12 z-[200] w-60 rounded-[1.5rem] bg-main-text/[0.05] p-1.5 ring-1 ring-main-text/10"
+          className="glass-strong absolute right-0 top-12 z-[200] w-60 rounded-[1.5rem] p-1.5"
         >
-          <div className="rounded-[calc(1.5rem-0.375rem)] bg-panel-bg p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+          <div className="p-1.5">
             <div className="flex items-center gap-2.5 px-2.5 py-2">
               <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full">
                 <Avatar image={session?.user?.image} name={name} size={32} />
@@ -107,7 +107,7 @@ export function UserMenu({ session, onOpenSettings, onOpenChange, visible = true
               type="button"
               role="menuitem"
               onClick={() => logout()}
-              className="flex h-9 w-full items-center gap-2.5 rounded-full px-3 text-[13px] tracking-[-0.01em] text-muted-text hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer"
+              className="flex h-9 w-full items-center gap-2.5 rounded-full px-3 text-[13px] tracking-[-0.01em] text-muted-text hover:bg-main-text/[0.06] hover:text-main-text cursor-pointer"
             >
               <SignOut size={15} weight="light" />
               Sign out

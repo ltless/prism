@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import Cropper, { Area } from "react-easy-crop";
 import { m } from "motion/react";
 import { X, Check, ArrowCounterClockwise } from "@phosphor-icons/react";
@@ -61,7 +62,9 @@ export function ImageCropModal({
  }
  };
 
- return (
+ if (typeof document === "undefined") return null;
+
+ return createPortal(
   <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="image-crop-modal-title" className="fixed inset-0 z-modal flex items-center justify-center p-4">
   {/* Backdrop */}
   <m.div
@@ -70,7 +73,7 @@ export function ImageCropModal({
   exit={{ opacity: 0 }}
   transition={{ duration: reduced ? 0 : 0.2 }}
   onClick={onClose}
-  className="absolute inset-0 bg-black/80"
+  className="glass-overlay absolute inset-0"
   />
 
   {/* Modal */}
@@ -79,25 +82,25 @@ export function ImageCropModal({
   animate={{ scale: 1, opacity: 1 }}
   exit={{ scale: reduced ? 1 : 0.9, opacity: 0 }}
   transition={{ duration: reduced ? 0 : 0.2 }}
-  className="relative w-full max-w-xl bg-panel-bg rounded-2xl border border-main-border shadow-xl overflow-hidden flex flex-col"
+  className="glass-strong relative flex w-full max-w-xl flex-col overflow-hidden rounded-[2rem]"
  >
  {/* Header */}
- <div className="p-6 border-b border-main-border flex items-center justify-between">
- <h3 id="image-crop-modal-title" className="text-xs text-main-text">
+ <div className="flex items-center justify-between gap-3 border-b border-main-border/50 px-5 py-4 sm:px-6">
+ <h3 id="image-crop-modal-title" className="text-[13px] font-medium tracking-[-0.01em] text-main-text">
  {title}
  </h3>
  <button
  	type="button"
  	onClick={onClose}
  	aria-label="Close"
- 	className="p-2 hover:bg-surface-bg rounded-full text-muted-text hover:text-main-text transition-colors ease-out-expo cursor-pointer "
+ 	className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-text transition-colors ease-out-expo hover:bg-main-text/[0.06] hover:text-main-text"
  >
- <X size={20} weight="light" />
+ <X size={14} weight="light" />
  </button>
  </div>
 
  {/* Cropper Area */}
- <div className="relative h-[300px] md:h-[400px] w-full bg-black/40">
+ <div className="relative h-[300px] w-full bg-black/40 md:h-[400px]">
  <Cropper
  image={image}
  crop={crop}
@@ -114,11 +117,11 @@ export function ImageCropModal({
  </div>
 
  {/* Footer / Controls */}
- <div className="p-8 space-y-8 bg-panel-bg">
+ <div className="space-y-6 p-5 sm:p-6">
  <div className="flex flex-col gap-3">
- <div className="flex justify-between text-[11px] text-muted-text">
+ <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.14em] text-muted-text">
  <span>Magnification</span>
- <span className="text-primary font-bold">{Math.round(zoom * 100)}%</span>
+ <span className="tabular-nums tracking-normal text-main-text">{Math.round(zoom * 100)}%</span>
  </div>
  <input
  type="range"
@@ -128,18 +131,18 @@ export function ImageCropModal({
  step={0.1}
         aria-label="Zoom"
  onChange={(e) => onZoomChange(Number(e.target.value))}
- className="w-full h-1.5 bg-surface-bg border border-main-border rounded-full appearance-none cursor-pointer accent-primary"
+ className="w-full cursor-pointer"
  />
  </div>
 
- <div className="flex gap-4">
+ <div className="flex gap-2">
  <button
  type="button"
  onClick={() => {
  setZoom(1);
  setCrop({ x: 0, y: 0 });
  }}
- className="flex-1 py-4 rounded-full bg-surface-bg border border-main-border text-main-text text-xs hover:bg-panel-bg hover:border-muted-text/30 transition-colors ease-out-expo flex items-center justify-center gap-2 cursor-pointer shadow-sm "
+ className="glass-chip flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full text-[12px] font-medium text-main-text transition-colors ease-out-expo hover:bg-main-text/[0.06]"
  >
  <ArrowCounterClockwise size={14} weight="light" />
  Reset
@@ -147,7 +150,7 @@ export function ImageCropModal({
  <button
  type="button"
  onClick={handleSave}
- className="flex-[2] py-4 rounded-full bg-primary text-primary-foreground text-xs hover:shadow-lg hover:shadow-primary/20 transition-shadow ease-out-expo flex items-center justify-center gap-2 cursor-pointer shadow-md "
+ className="flex h-11 flex-[2] cursor-pointer items-center justify-center gap-2 rounded-full bg-primary text-[12px] font-medium text-primary-foreground transition-opacity ease-out-expo hover:opacity-90"
  >
  <Check size={14} weight="bold" />
  Confirm Selection
@@ -155,6 +158,7 @@ export function ImageCropModal({
  </div>
  </div>
  </m.div>
- </div>
+ </div>,
+ document.body
  );
 }

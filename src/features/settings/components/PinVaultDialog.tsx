@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { m, AnimatePresence } from "motion/react";
 import { X } from "@phosphor-icons/react";
 import { toast } from "sonner";
@@ -70,27 +71,29 @@ export function PinVaultDialog({
     run(() => onRemovePin(pinOld), "PIN removed successfully", "Failed to remove PIN");
   };
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <AnimatePresence>
       {dialog && (
         <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          role="dialog" aria-modal="true" aria-label="PIN vault dialog" className="fixed inset-0 z-modal flex items-center justify-center"
+          role="dialog" aria-modal="true" aria-label="PIN vault dialog" className="fixed inset-0 z-modal flex items-center justify-center p-4"
         >
-          <button type="button" aria-label="Close dialog backdrop" className="absolute inset-0 bg-black/60 border-0 cursor-default" onClick={onClose} />
+          <button type="button" aria-label="Close dialog backdrop" className="glass-overlay absolute inset-0 cursor-default border-0" onClick={onClose} />
           <m.div
             initial={{ scale: 0.95, opacity: 0, y: 10 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 10 }}
             transition={{ duration: 0.35, ease: [0.32, 0.72, 0, 1] }}
-            className="relative mx-4 w-full max-w-xs rounded-[2rem] bg-panel-bg px-5 pb-5 pt-4 shadow-modal ring-1 ring-black/10 dark:ring-white/10"
+            className="glass-strong relative w-full max-w-sm overflow-hidden rounded-[2rem] p-5 sm:p-6"
           >
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-5 flex items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-text">Vault</p>
-                <p className="mt-0.5 text-[14px] font-medium text-main-text">
+                <p className="mt-0.5 text-[15px] font-medium tracking-tight text-main-text">
                   {dialog === "set" ? "Set PIN" : dialog === "change" ? "Change PIN" : "Remove PIN"}
                 </p>
               </div>
@@ -98,14 +101,14 @@ export function PinVaultDialog({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.05] text-muted-text transition-transform duration-500 ease-spring hover:bg-black/[0.08] hover:text-main-text cursor-pointer dark:bg-white/10 dark:hover:bg-white/15"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-text transition-colors duration-500 ease-spring hover:bg-main-text/[0.06] hover:text-main-text"
               >
-                <X size={13} weight="light" />
+                <X size={14} weight="light" />
               </button>
             </div>
 
             {error && (
-              <p className="mb-3 text-center text-[12px] text-rose-500">{error}</p>
+              <p className="glass-chip mb-4 rounded-2xl px-4 py-2.5 text-center text-[12px] font-medium text-main-text">{error}</p>
             )}
 
             {dialog === "set" && (
@@ -131,6 +134,7 @@ export function PinVaultDialog({
           </m.div>
         </m.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

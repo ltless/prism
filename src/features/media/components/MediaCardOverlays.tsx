@@ -100,19 +100,19 @@ export function VideoBadges({ isVideo, duration, transcodeStatus }: {
       </div>
 
       {duration && (
-        <div className="absolute bottom-3 left-3 z-10 rounded-full bg-black/55 px-2 py-0.5 text-[10px] tracking-[0.08em] text-white tabular-nums">
+        <div className="absolute bottom-2.5 left-2.5 z-10 rounded-full bg-black/55 px-2 py-0.5 text-[10px] tabular-nums tracking-[0.08em] text-white">
           {duration}
         </div>
       )}
 
       {transcodeStatus === "processing" && (
-        <div className="absolute top-2 left-2 z-10 px-1.5 py-0.5 rounded-full bg-violet-500/80 text-[11px] text-white flex items-center gap-1">
+        <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[11px] text-white ring-1 ring-white/15">
           <Spinner size={8} weight="bold" className="animate-spin" />
           Encoding
         </div>
       )}
       {transcodeStatus === "failed" && (
-        <div className="absolute top-2 left-2 z-10 px-1.5 py-0.5 rounded-full bg-rose-500/80 text-[11px] text-white flex items-center gap-1">
+        <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[11px] text-white ring-1 ring-white/15">
           <Warning size={8} weight="fill" />
           Failed
         </div>
@@ -135,7 +135,7 @@ export function CardHoverOverlay({
   return (
     <div
       className={cn(
-        "absolute inset-0 flex items-end bg-linear-to-t from-black/80 via-black/15 to-transparent p-3.5 transition-opacity duration-150",
+        "absolute inset-0 flex items-end bg-linear-to-t from-black/80 via-black/15 to-transparent p-3 transition-opacity duration-150",
         visible ? "opacity-100" : "pointer-events-none opacity-0"
       )}
     >
@@ -148,7 +148,7 @@ export function CardHoverOverlay({
                   onClick={onDelete}
                   disabled={isDeleting}
                   type="button"
-                  className="p-1 text-white/40 hover:text-rose-500"
+                  className="p-1 text-white/40 hover:text-white"
                   title="Move to Trash"
                 >
                   <Trash size={12} weight="light" />
@@ -156,7 +156,7 @@ export function CardHoverOverlay({
                 <button
                   onClick={onToggleFavorite}
                   type="button"
-                  className={cn("p-1", isFav ? "text-yellow-400" : "text-white/40 hover:text-yellow-400")}
+                  className={cn("p-1", isFav ? "text-white" : "text-white/40 hover:text-white")}
                   title={isFav ? "Remove from Favorites" : "Add to Favorites"}
                 >
                   <Star size={12} weight={isFav ? "fill" : "light"} />

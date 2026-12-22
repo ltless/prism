@@ -5,10 +5,7 @@ import { cn } from "@/core/utils/cn";
 
 const EASE = "cubic-bezier(0.32,0.72,0,1)";
 
-/**
- * Fixed chrome island. Deliberately opaque: no translucency, no backdrop-filter.
- * The name used to be GlassIsland, which was a lie — the fill is solid #0c0c0e.
- */
+/** Floating dark glass island over the full-bleed lightbox stage. */
 export function ChromeIsland({
   className,
   children,
@@ -20,8 +17,8 @@ export function ChromeIsland({
     <div
       className={cn(
         "pointer-events-auto rounded-full p-1",
-        "bg-[#0c0c0e] ring-1 ring-white/12",
-        "shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]",
+        "bg-[#0c0c0e]/60 ring-1 ring-white/15 backdrop-blur-2xl backdrop-saturate-150",
+        "shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_12px_36px_rgba(0,0,0,0.35)]",
         className,
       )}
       style={{ transition: `transform 500ms ${EASE}, opacity 500ms ${EASE}` }}

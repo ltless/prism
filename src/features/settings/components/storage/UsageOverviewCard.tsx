@@ -16,9 +16,9 @@ export interface StorageData {
 }
 
 function barColor(percentage: number): string {
-  if (percentage > 90) return "from-rose-500 to-red-600";
-  if (percentage > 70) return "from-amber-500 to-orange-500";
-  return "from-emerald-400 to-primary/80";
+  if (percentage > 90) return "from-main-text/80 to-main-text";
+  if (percentage > 70) return "from-main-text/60 to-main-text/85";
+  return "from-main-text/35 to-main-text/70";
 }
 
 export function UsageOverviewCard({ data, isLoading }: { data: StorageData | null; isLoading: boolean }) {

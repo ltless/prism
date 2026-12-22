@@ -2,7 +2,9 @@
 
 import { goFetch } from "@/lib/api";
 import { safeAction } from "@/core/utils/action";
+import { timelineSummarySchema } from "@/lib/apiSchemas";
 import { mapMedia, type GoMediaListResponse } from "@/types/goApi";
+import type { TimelineBucket } from "../utils/timeline";
 
 export async function searchMediaAction(
   query: string,
@@ -39,10 +41,13 @@ export async function fetchLibraryPageAction(
   favorite: boolean,
   smart: { categories: string[]; minScore: number } | null,
   page: number,
+  options?: { timeline?: boolean; allFolders?: boolean },
 ) {
   return safeAction("fetchLibraryPage", async () => {
     const params = new URLSearchParams({ page: String(page), limit: "200" });
-    if (folderId) params.set("folder_id", folderId);
+    if (options?.timeline) params.set("sort", "timeline");
+    if (options?.allFolders) params.set("all_folders", "true");
+    else if (folderId) params.set("folder_id", folderId);
     if (favorite) params.set("is_favorite", "true");
     if (smart) {
       params.set("smart", "true");
@@ -52,5 +57,36 @@ export async function fetchLibraryPageAction(
 
     const resp = await goFetch<GoMediaListResponse>(`/api/v1/media/dashboard?${params.toString()}`);
     return { items: resp.items.map(mapMedia), total: resp.total };
+  });
+}
+
+// Full-library year/month counts for the timeline quick-jump rail. The
+// browser's IANA timezone buckets the same way the client-side grouping does.
+export async function fetchTimelineBucketsAction(
+  folderId: string | null,
+  favorite: boolean,
+  smart: { categories: string[]; minScore: number } | null,
+  allFolders: boolean,
+  timezone: string,
+) {
+  return safeAction("fetchTimelineBuckets", async () => {
+    const params = new URLSearchParams({ sort: "timeline", summary: "true" });
+    const tz = /^[A-Za-z0-9_+\-/]{1,100}$/.test(timezone) ? timezone : "UTC";
+    params.set("tz", tz);
+    if (allFolders) params.set("all_folders", "true");
+    else if (folderId) params.set("folder_id", folderId);
+    if (favorite) params.set("is_favorite", "true");
+    if (smart) {
+      params.set("smart", "true");
+      params.set("categories", smart.categories.join(","));
+      params.set("minScore", String(smart.minScore));
+    }
+
+    const resp = await goFetch<{ timeline: TimelineBucket[] }>(
+      `/api/v1/media/dashboard?${params.toString()}`,
+      {},
+      timelineSummarySchema,
+    );
+    return { buckets: Array.isArray(resp.timeline) ? resp.timeline : [] };
   });
 }

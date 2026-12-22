@@ -39,7 +39,7 @@ export function VideoControls({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 15 }}
       transition={{ duration: 0.2, ease: "easeInOut" }}
-      className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-2xl bg-panel-bg border border-main-border/30 rounded-xl shadow-sm p-4 flex flex-col gap-3"
+      className="glass-strong absolute bottom-6 left-1/2 z-30 flex w-[92%] max-w-2xl -translate-x-1/2 flex-col gap-3 rounded-2xl p-4"
       onClick={(e) => e.stopPropagation()}
     >
       {/* Custom Scrub Progress Bar */}

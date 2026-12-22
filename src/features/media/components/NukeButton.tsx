@@ -49,13 +49,13 @@ export function NukeButton({ disabled }: { disabled: boolean }) {
         type="button"
         onClick={() => setIsConfirming(true)}
         disabled={disabled || isConfirming || isNuking}
-        className="shrink-0 rounded-lg bg-rose-500/10 px-3 py-1.5 text-[12px] text-rose-500 transition-colors hover:bg-rose-500 hover:text-white disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
+        className="glass-chip shrink-0 rounded-lg px-3 py-1.5 text-[12px] text-main-text transition-colors hover:bg-main-text/[0.08] disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
       >
         Reset library
       </button>
 
       {isConfirming && (
-          <div ref={confirmRef} className="w-full rounded-lg border border-main-border bg-app-bg p-3 sm:w-72">
+          <div ref={confirmRef} className="glass-strong w-full rounded-2xl p-3 sm:w-72">
             <p className="text-[13px] font-medium text-main-text">Reset library</p>
             <p className="mt-1 text-[12px] leading-relaxed text-muted-text">
               Deletes every photo and video in your library. This cannot be undone.
@@ -74,14 +74,14 @@ export function NukeButton({ disabled }: { disabled: boolean }) {
               placeholder={username || "username"}
               autoFocus
               autoComplete="off"
-              className="mt-1.5 mb-3 w-full rounded-lg border border-main-border bg-app-bg px-3 py-1.5 text-[13px] text-main-text outline-none focus:border-border-medium disabled:opacity-50"
+              className="glass-input mt-1.5 mb-3 w-full rounded-lg px-3 py-1.5 text-[13px] text-main-text outline-none disabled:opacity-50"
             />
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => { setIsConfirming(false); setConfirmText(""); }}
                 disabled={isNuking}
-                className="flex-1 rounded-lg border border-main-border bg-surface-bg px-3 py-1.5 text-[12px] text-muted-text transition-colors hover:text-main-text cursor-pointer"
+                className="glass-chip flex-1 rounded-lg px-3 py-1.5 text-[12px] text-muted-text transition-colors hover:text-main-text cursor-pointer"
               >
                 Cancel
               </button>
@@ -89,7 +89,7 @@ export function NukeButton({ disabled }: { disabled: boolean }) {
                 type="button"
                 onClick={handleNuke}
                 disabled={isNuking || !canConfirm}
-                className="flex-1 rounded-lg bg-rose-500 px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-rose-600 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+                className="flex-1 rounded-lg bg-main-text px-3 py-1.5 text-[12px] font-medium text-app-bg transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
               >
                 {isNuking ? <Spinner size={12} weight="light" className="mx-auto animate-spin" /> : "Reset"}
               </button>

@@ -93,7 +93,7 @@ export function CompareBottomBar({ item, score, isBest, showInfo, items, scores,
                       <span className="text-xs text-white/40 w-16">{label}</span>
                       <div className="flex-1 h-1 bg-white/10 rounded-full overflow-hidden">
                         <div
-                          className={cn("h-full rounded-full", value > 0.7 ? "bg-emerald-500" : value > 0.4 ? "bg-amber-500" : "bg-rose-500")}
+                          className="h-full rounded-full bg-primary"
                           style={{ width: `${Math.min(value * 100, 100)}%` }}
                         />
                       </div>
@@ -161,10 +161,7 @@ export function CompareBottomBar({ item, score, isBest, showInfo, items, scores,
                   Best
                 </div>
               )}
-              <div className={cn(
-                "absolute bottom-0.5 right-0.5 px-1 py-0.5 rounded-md text-[11px] font-medium text-white",
-                thumbScore.total > 0.7 ? "bg-emerald-500/80" : thumbScore.total > 0.4 ? "bg-amber-500/80" : "bg-rose-500/80"
-              )}>
+              <div className="absolute bottom-0.5 right-0.5 rounded-md bg-black/75 px-1 py-0.5 text-[11px] font-medium text-white ring-1 ring-white/15">
                 {(thumbScore.total * 100).toFixed(0)}
               </div>
             </button>

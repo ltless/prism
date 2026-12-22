@@ -64,7 +64,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
   const panel = (
     <>
-      <header className="flex h-[4.25rem] shrink-0 items-center justify-between px-5 md:px-7">
+      <header className="flex h-[4.75rem] shrink-0 items-center justify-between gap-3 px-5 md:px-8">
         <div>
           <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-text">Settings</p>
           <h2 id="settings-modal-title" className="mt-0.5 text-[17px] font-medium tracking-tight text-main-text">
@@ -75,7 +75,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           type="button"
           onClick={onClose}
           aria-label="Close settings"
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-black/[0.05] text-main-text ring-1 ring-black/10 transition-transform duration-500 ease-spring hover:bg-black/[0.08] active:scale-[0.98] cursor-pointer dark:bg-white/10 dark:ring-white/15 dark:hover:bg-white/15"
+          className="glass-chip flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-main-text transition-colors duration-500 ease-spring hover:bg-main-text/[0.06]"
         >
           <X size={14} weight="light" />
         </button>
@@ -83,7 +83,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
       <SettingsTabs tabs={tabs} activeTab={activeTab} onTabChange={(tab: string) => setActiveTab(tab as Tab)} />
 
-      <div className="custom-scroll flex-1 overflow-y-auto px-4 pb-6 pt-4 md:px-7">
+      <div className="custom-scroll flex-1 overflow-y-auto px-5 pb-6 pt-5 md:px-8">
         <AnimatePresence mode="wait">
         <m.div
           key={activeTab}
@@ -106,9 +106,9 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         </AnimatePresence>
       </div>
 
-      <footer className="shrink-0 border-t border-black/[0.06] px-5 py-3.5 dark:border-white/[0.08]">
+      <footer className="shrink-0 border-t border-main-border/60 px-5 py-4 md:px-8">
         <div className="flex items-center gap-3">
-          <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full bg-surface-bg ring-1 ring-black/[0.06] dark:ring-white/10">
+          <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full bg-surface-bg ring-1 ring-main-border">
             {profilePath ? (
               <Image src={`/api/v1/media/files/${profilePath}`} alt="" fill sizes="36px" className="object-cover" unoptimized />
             ) : (
@@ -124,7 +124,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           <button
             type="button"
             onClick={() => logout()}
-            className="flex items-center gap-1.5 rounded-full bg-black/[0.04] px-3.5 py-1.5 text-[12px] font-medium text-muted-text ring-1 ring-black/[0.05] transition-all duration-500 ease-spring hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer dark:bg-white/[0.07] dark:ring-white/[0.08]"
+            className="glass-chip flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium text-muted-text transition-all duration-500 ease-spring hover:text-main-text cursor-pointer"
           >
             <SignOut size={13} weight="light" />
             Sign out
@@ -144,7 +144,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
             exit={{ opacity: 0 }}
             transition={{ duration: animate }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/70"
+            className="glass-overlay absolute inset-0"
           />
 
           {isDesktop ? (
@@ -154,7 +154,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ duration: animate, ease: [0.32, 0.72, 0, 1] }}
-              className="absolute right-0 top-0 flex h-full w-full max-w-2xl flex-col border-l border-black/10 bg-panel-bg shadow-modal dark:border-white/10"
+              className="glass-strong absolute bottom-2 right-2 top-2 flex w-[calc(100%-1rem)] max-w-2xl flex-col overflow-hidden rounded-[2rem]"
             >
               {panel}
             </m.div>
@@ -165,7 +165,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ duration: animate, ease: [0.32, 0.72, 0, 1] }}
-              className="absolute bottom-0 left-0 flex h-[min(92dvh,44rem)] w-full flex-col items-end rounded-t-[2rem] bg-panel-bg shadow-modal ring-1 ring-black/10 dark:ring-white/10"
+              className="glass-strong absolute bottom-0 left-0 flex h-[min(92dvh,44rem)] w-full flex-col items-end overflow-hidden rounded-t-[2rem]"
             >
               <div className="my-2 h-1 w-9 shrink-0 rounded-full bg-black/[0.12] dark:bg-white/[0.15]" />
               <div className="flex min-h-0 w-full flex-1 flex-col">{panel}</div>

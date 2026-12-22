@@ -25,24 +25,24 @@ export function DuplicateList({ groups, folderMap = EMPTY_FOLDER_MAP }: { groups
 
  if (groups.length === 0) {
  return (
- <div className="flex h-full items-center justify-center p-12">
- <div className="max-w-md w-full text-center space-y-8">
- <div className="relative mx-auto w-24 h-24 flex items-center justify-center">
- <div className="absolute inset-0 bg-emerald-500/10 rounded-full" />
- <div className="text-emerald-500/60">
- <Check size={40} weight="light" />
+ <div className="flex min-h-[50vh] items-center justify-center p-6">
+ <div className="flex w-full max-w-md flex-col items-center gap-6 text-center">
+ <div className="relative flex h-20 w-20 items-center justify-center">
+ <div className="glass-chip absolute inset-0 rounded-full" />
+ <div className="relative text-main-text/50">
+ <Check size={34} weight="light" />
  </div>
  </div>
 
  <div className="space-y-2">
- <p className="text-sm font-semibold text-main-text">All Clear</p>
- <p className="text-xs text-muted-text max-w-[280px] mx-auto">
+ <p className="text-[15px] font-medium tracking-tight text-main-text">All Clear</p>
+ <p className="mx-auto max-w-[280px] text-[13px] leading-relaxed text-muted-text">
  No exact or near-duplicates found. Your library is clean and organized.
  </p>
  </div>
 
- <div className="px-4 py-3 bg-surface-bg border border-main-border/50 rounded-xl max-w-[300px] mx-auto">
- <p className="text-[11px] text-muted-text/60">
+ <div className="glass-chip mx-auto max-w-[320px] rounded-2xl px-4 py-3">
+ <p className="text-[12px] leading-relaxed text-muted-text/80">
  Tip: Enable auto-tagging in Settings to let AI organize your photos automatically.
  </p>
  </div>
@@ -52,16 +52,16 @@ export function DuplicateList({ groups, folderMap = EMPTY_FOLDER_MAP }: { groups
  }
 
  return (
- <div className="space-y-4 px-4 md:px-8 pb-16 md:pb-32">
+ <div className="space-y-4 px-4 pb-24 md:px-10 md:pb-32">
  {/* Stats Row */}
- <div className="flex items-center gap-6 py-3">
+ <div className="flex flex-wrap items-center gap-6 py-3">
  <div className="flex items-baseline gap-1.5">
  <span className="text-lg font-semibold text-main-text">{totalGroups}</span>
  <span className="text-[11px] text-muted-text">groups</span>
  </div>
  <div className="w-px h-4 bg-main-border/50" />
  <div className="flex items-baseline gap-1.5">
- <span className="text-lg font-semibold text-emerald-500">{formatBytes(totalSavings)}</span>
+ <span className="text-lg font-semibold text-main-text">{formatBytes(totalSavings)}</span>
  <span className="text-[11px] text-muted-text">recoverable</span>
  </div>
  <div className="w-px h-4 bg-main-border/50" />
@@ -77,24 +77,24 @@ export function DuplicateList({ groups, folderMap = EMPTY_FOLDER_MAP }: { groups
  return (
  <div
  key={group.id}
- className="bg-panel-bg border border-main-border/50 rounded-2xl overflow-hidden"
+ className="glass overflow-hidden rounded-[1.75rem]"
  >
  {/* Group Header */}
- <div className="flex items-center justify-between px-5 py-3 border-b border-main-border/30">
- <div className="flex items-center gap-2.5">
+ <div className="flex items-center justify-between gap-3 border-b border-main-border/40 px-5 py-3">
+ <div className="flex min-w-0 items-center gap-2.5">
  <div className={cn(
- "px-2 py-0.5 rounded-md text-[11px] font-medium",
+ "rounded-full px-2.5 py-1 text-[11px] font-medium tabular-nums",
  group.isNearDuplicate
- ? "bg-violet-500/10 text-violet-500"
- : "bg-primary/10 text-primary"
+ ? "glass-chip text-main-text"
+ : "bg-main-text text-app-bg"
  )}>
  {group.isNearDuplicate ? "Near-Duplicate" : `#${group.hash.substring(0, 8)}`}
  </div>
- <span className="text-[11px] text-muted-text">
+ <span className="truncate text-[11px] text-muted-text">
  {group.items.length} versions
  </span>
  </div>
- <span className="text-xs text-muted-text/50">
+ <span className="hidden shrink-0 text-[11px] text-muted-text/60 sm:block">
  Click any version to compare
  </span>
  </div>
@@ -110,7 +110,7 @@ export function DuplicateList({ groups, folderMap = EMPTY_FOLDER_MAP }: { groups
  <div
  	key={item.id}
  	className={cn(
- 		"flex-1 min-w-0 group cursor-pointer transition-colors duration-200 hover:bg-surface-bg/50",
+ 		"flex-1 min-w-0 group cursor-pointer transition-colors duration-200 hover:bg-main-text/[0.04]",
  		resolvingId === item.id && "bg-primary/5",
  		isBest && "bg-primary/[0.02]"
  	)}
@@ -152,7 +152,7 @@ export function DuplicateList({ groups, folderMap = EMPTY_FOLDER_MAP }: { groups
  <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
  <div className={cn(
  "px-1.5 py-0.5 rounded-md text-[11px] font-medium",
- itemScore.total > 0.7 ? "bg-emerald-500/90 text-white" : itemScore.total > 0.4 ? "bg-amber-500/90 text-white" : "bg-rose-500/90 text-white"
+ "bg-black/60 text-white ring-1 ring-white/15"
  )}>
  {(itemScore.total * 100).toFixed(0)}%
  </div>
@@ -178,15 +178,10 @@ export function DuplicateList({ groups, folderMap = EMPTY_FOLDER_MAP }: { groups
 
  {/* Score Bar */}
  <div className="flex items-center gap-1.5">
- <Sparkle size={8} weight="fill" className={cn(
- itemScore.total > 0.7 ? "text-emerald-500" : itemScore.total > 0.4 ? "text-amber-500" : "text-rose-500"
- )} />
+ <Sparkle size={8} weight="fill" className="text-muted-text" />
  <div className="flex-1 h-1 bg-main-border/30 rounded-full overflow-hidden">
  <div
- className={cn(
- "h-full rounded-full",
- itemScore.total > 0.7 ? "bg-emerald-500" : itemScore.total > 0.4 ? "bg-amber-500" : "bg-rose-500"
- )}
+ className="h-full rounded-full bg-main-text/60"
  style={{ width: `${Math.min(itemScore.total * 100, 100)}%` }}
  />
  </div>
@@ -203,7 +198,7 @@ export function DuplicateList({ groups, folderMap = EMPTY_FOLDER_MAP }: { groups
  ? "bg-primary text-primary-foreground"
  : isBest
  ? "bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground"
- : "bg-surface-bg text-muted-text hover:text-main-text border border-main-border/50 hover:border-main-border"
+ : "glass-chip text-muted-text hover:text-main-text"
  )}
  >
  {resolvingId === item.id ? (

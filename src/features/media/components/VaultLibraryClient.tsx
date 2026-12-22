@@ -118,20 +118,20 @@ export default function VaultLibraryClient({
   // Case 1: PIN is not configured yet
   if (!initialHasPin) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6 bg-app-bg">
-        <div className="w-full max-w-sm p-8 bg-panel-bg border border-main-border/30 rounded-xl shadow-sm flex flex-col items-center text-center gap-6">
-          <div className="w-12 h-12 rounded-xl bg-amber-500/5 border border-amber-500/10 flex items-center justify-center text-amber-500">
+      <div className="flex flex-1 items-center justify-center p-6">
+        <div className="glass-strong flex w-full max-w-sm flex-col items-center gap-6 rounded-[2rem] p-7 text-center sm:p-8">
+          <span className="glass-chip flex h-12 w-12 items-center justify-center rounded-2xl text-main-text">
             <WarningCircle size={22} weight="light" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="text-xs font-semibold text-main-text">Vault PIN Required</h2>
-            <p className="text-[11px] font-medium text-muted-text leading-relaxed">
+          </span>
+          <div className="space-y-2">
+            <h2 className="text-[15px] font-medium tracking-tight text-main-text">Vault PIN Required</h2>
+            <p className="text-[12px] leading-relaxed text-muted-text">
               Your secure vault must be protected by a PIN. Please set a 6-digit Vault PIN in your account security settings first.
             </p>
           </div>
           <Link
             href="/dashboard/settings?tab=security"
-            className="w-full py-2.5 rounded-xl bg-surface-bg/80 border border-main-border/65 text-main-text text-xs font-semibold hover:bg-primary/5 hover:border-primary/20 transition-[background-color,border-color] ease-out-expo flex items-center justify-center gap-2 cursor-pointer"
+            className="glass-chip flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-[12px] font-medium text-main-text transition-colors ease-out-expo hover:bg-main-text/[0.06]"
           >
             <Gear size={13} weight="light" />
             Configure Vault PIN
@@ -151,6 +151,7 @@ export default function VaultLibraryClient({
           folders={folders}
           total={isLoadingItems ? 0 : items.length}
           title="Vault"
+          enableTimelineLayout={false}
         />
       </VaultPinProvider>
     );
@@ -158,27 +159,27 @@ export default function VaultLibraryClient({
 
   // Case 3: Locked State -> show numeric padlock PIN prompt
   return (
-    <div className="flex-1 flex items-center justify-center p-6 bg-app-bg select-none">
+    <div className="flex flex-1 select-none items-center justify-center p-6">
       <AnimatePresence mode="wait">
         <m.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.95 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
-          className="w-full max-w-xs p-8 bg-panel-bg border border-main-border/30 rounded-xl shadow-sm flex flex-col items-center gap-6"
+          className="glass-strong flex w-full max-w-sm flex-col items-center gap-6 rounded-[2rem] p-7 sm:p-8"
         >
-          <div className="w-12 h-12 rounded-xl bg-primary/5 border border-primary/10 flex items-center justify-center text-primary">
+          <span className="glass-chip flex h-12 w-12 items-center justify-center rounded-2xl text-main-text">
             <Lock size={18} weight="light" className={isVerifying ? "animate-pulse" : ""} />
-          </div>
+          </span>
 
-          <div className="text-center space-y-1">
-            <h2 className="text-[11px] font-semibold text-main-text">Secure Vault</h2>
-            <p className="text-[11px] font-semibold text-muted-text leading-none">
+          <div className="space-y-1 text-center">
+            <h2 className="text-[15px] font-medium tracking-tight text-main-text">Secure Vault</h2>
+            <p className="text-[12px] leading-none text-muted-text">
               Isolated Encrypted Section
             </p>
           </div>
 
-          <div className="w-full py-1">
+          <div className="w-full">
             <PinInput
               value={pin}
               onChange={handlePinChange}

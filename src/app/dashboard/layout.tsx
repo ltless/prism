@@ -27,7 +27,7 @@ export default async function DashboardLayout({
 
   return (
     <SidebarProvider initialCollapsed={sidebarCollapsed}>
-      <div className="flex h-dvh bg-app-bg overflow-hidden text-main-text">
+      <div className="relative flex h-dvh overflow-hidden text-main-text">
         <Suspense fallback={null}>
           <Sidebar folders={allFolders} />
         </Suspense>

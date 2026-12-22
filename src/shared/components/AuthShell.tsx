@@ -21,14 +21,14 @@ export function AuthShell({
   const reduced = useReducedMotion();
 
   return (
-    <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-app-bg p-4 sm:p-6">
+    <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden p-4 sm:p-6">
       <m.div
         initial={{ opacity: 0, y: reduced ? 0 : 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: [0.32, 0.72, 0, 1] }}
-        className="relative grid w-full max-w-4xl gap-1.5 overflow-hidden rounded-[2rem] bg-black/[0.03] p-1.5 ring-1 ring-black/5 dark:bg-white/[0.04] dark:ring-white/10 md:grid-cols-[1fr_1.1fr]"
+        className="glass-soft relative grid w-full max-w-4xl gap-1.5 overflow-hidden rounded-[2rem] p-1.5 md:grid-cols-[1fr_1.1fr]"
       >
-        <aside className="hidden flex-col justify-between gap-10 rounded-[calc(2rem-0.375rem)] bg-panel-bg p-9 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] md:flex">
+        <aside className="glass hidden flex-col justify-between gap-10 rounded-[calc(2rem-0.375rem)] p-8 sm:p-10 md:flex">
           <BrandLogo size={38} />
           <div>
             <h1 className="max-w-[14ch] text-[2.6rem] font-medium leading-[1.02] tracking-[-0.03em] text-main-text text-balance">
@@ -48,7 +48,7 @@ export function AuthShell({
           </p>
         </aside>
 
-        <div className="flex flex-col justify-center gap-7 rounded-[calc(2rem-0.375rem)] bg-panel-bg p-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] sm:p-10">
+        <div className="glass-strong flex flex-col justify-center gap-7 rounded-[calc(2rem-0.375rem)] p-8 sm:p-10">
           <div className="md:hidden">
             <BrandLogo size={38} />
           </div>
@@ -67,7 +67,7 @@ export function AuthError({ message }: { message: string }) {
     <p
       role="alert"
       aria-live="assertive"
-      className="rounded-full bg-rose-500/10 px-4 py-2.5 text-center text-[12px] font-medium text-rose-500 ring-1 ring-rose-500/20"
+      className="glass-chip rounded-full px-4 py-2.5 text-center text-[12px] font-medium text-main-text"
     >
       {message}
     </p>
@@ -88,7 +88,7 @@ export function AuthField({
         id={id}
         required
         aria-required="true"
-        className="h-11 w-full rounded-full bg-surface-bg px-5 text-[14px] tracking-tight text-main-text ring-1 ring-black/[0.07] outline-none transition-all duration-500 ease-spring placeholder:text-muted-text/50 focus:ring-2 focus:ring-primary/60 dark:ring-white/[0.09]"
+        className="glass-input h-11 w-full rounded-full px-5 text-[14px] tracking-tight text-main-text outline-none transition-all duration-500 ease-spring placeholder:text-muted-text/50 focus:ring-2 focus:ring-primary/60"
         {...props}
       />
     </div>

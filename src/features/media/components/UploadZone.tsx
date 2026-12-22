@@ -70,12 +70,12 @@ export function UploadZone({ children, className }: UploadZoneProps) {
  animate={{ opacity: 1 }}
  exit={{ opacity: 0 }}
  transition={{ duration: 0.2 }}
- className="absolute inset-0 z-[100] bg-panel-bg/85 rounded-xl border-2 border-dashed border-primary/20 flex items-center justify-center pointer-events-none"
+ className="glass-strong pointer-events-none absolute inset-0 z-[100] flex items-center justify-center rounded-[2rem] border-2 border-dashed border-primary/25"
  >
  <m.div
  initial={{ scale: 0.9, y: 10 }}
  animate={{ scale: 1, y: 0 }}
- className="px-8 py-6 bg-panel-bg border border-main-border/30 rounded-xl shadow-sm flex flex-col items-center gap-3"
+ className="glass-pill flex flex-col items-center gap-3 rounded-[1.6rem] px-8 py-6"
  >
  <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary">
  <ArrowUp size={20} weight="light" />

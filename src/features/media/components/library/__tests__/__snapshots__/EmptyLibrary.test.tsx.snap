@@ -10,7 +10,7 @@ exports[`EmptyLibrary > renders empty state for folder 1`] = `
     >
       <div>
         <p
-          class="mb-5 inline-flex rounded-full bg-main-text/[0.04] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.22em] text-muted-text"
+          class="glass-chip mb-5 inline-flex rounded-full px-3 py-1 text-[10px] font-medium uppercase tracking-[0.22em] text-muted-text"
         >
           This folder
         </p>
@@ -21,13 +21,13 @@ exports[`EmptyLibrary > renders empty state for folder 1`] = `
         </h2>
       </div>
       <div
-        class="rounded-[2rem] bg-main-text/[0.04] p-2 ring-1 ring-main-text/[0.06]"
+        class="glass-soft rounded-[2rem] p-2"
       >
         <div
-          class="flex flex-col items-start gap-8 rounded-[calc(2rem-0.5rem)] bg-panel-bg px-8 py-10 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+          class="glass-strong flex flex-col items-start gap-8 rounded-[calc(2rem-0.5rem)] px-8 py-10"
         >
           <svg
-            class="text-indigo-500/40"
+            class="text-main-text/25"
             fill="none"
             height="80"
             viewBox="0 0 80 80"
@@ -85,7 +85,7 @@ exports[`EmptyLibrary > renders empty state for non-folder 1`] = `
     >
       <div>
         <p
-          class="mb-5 inline-flex rounded-full bg-main-text/[0.04] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.22em] text-muted-text"
+          class="glass-chip mb-5 inline-flex rounded-full px-3 py-1 text-[10px] font-medium uppercase tracking-[0.22em] text-muted-text"
         >
           Start here
         </p>
@@ -96,13 +96,13 @@ exports[`EmptyLibrary > renders empty state for non-folder 1`] = `
         </h2>
       </div>
       <div
-        class="rounded-[2rem] bg-main-text/[0.04] p-2 ring-1 ring-main-text/[0.06]"
+        class="glass-soft rounded-[2rem] p-2"
       >
         <div
-          class="flex flex-col items-start gap-8 rounded-[calc(2rem-0.5rem)] bg-panel-bg px-8 py-10 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+          class="glass-strong flex flex-col items-start gap-8 rounded-[calc(2rem-0.5rem)] px-8 py-10"
         >
           <svg
-            class="text-indigo-500/40"
+            class="text-main-text/25"
             fill="none"
             height="80"
             viewBox="0 0 80 80"

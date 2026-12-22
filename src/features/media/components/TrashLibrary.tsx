@@ -86,16 +86,17 @@ export default function TrashLibrary({ initialItems, folders = [] }: { initialIt
 
  return (
  <div className="flex flex-col h-full w-full">
- <div className="px-4 md:px-8 mt-4 md:mt-6 mb-4 md:mb-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+ <div className="mb-6 flex flex-col justify-between gap-3 px-4 pt-20 md:mb-8 md:flex-row md:items-end md:px-10 md:pt-24">
  <div>
- <div className="flex items-center gap-3 mb-2">
- <h1 className="text-xl text-main-text">Trash</h1>
- <div className="px-2 py-0.5 bg-rose-500/10 border border-rose-500/20 rounded-full">
- <span className="text-xs text-rose-500 ">{initialItems.length} Items</span>
+ <p className="glass-chip mb-4 inline-flex rounded-full px-3 py-1 text-[10px] font-medium uppercase tracking-[0.22em] text-muted-text">Archive</p>
+ <div className="flex items-center gap-3">
+ <h1 className="text-[2rem] font-medium leading-none tracking-[-0.045em] text-main-text">Trash</h1>
+ <span className="glass-chip rounded-full px-2.5 py-1 text-[11px] font-medium tabular-nums text-muted-text">
+ {initialItems.length} items
+ </span>
  </div>
- </div>
- <p className="text-xs font-bold text-muted-text flex items-center gap-2">
- <Warning size={12} weight="light" className="text-amber-500" />
+ <p className="mt-3 flex items-center gap-2 text-[12px] text-muted-text">
+ <Warning size={13} weight="light" className="shrink-0 text-muted-text" />
  Items in trash will be automatically deleted after 30 days
  </p>
  </div>
@@ -105,7 +106,7 @@ export default function TrashLibrary({ initialItems, folders = [] }: { initialIt
  type="button"
  onClick={handleEmptyTrash}
  disabled={isEmptying}
- className="flex items-center gap-2 px-4 py-2 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-500 hover:bg-rose-500 hover:text-white transition-colors ease-out-expo cursor-pointer text-xs disabled:opacity-50"
+ className="glass-chip flex h-9 cursor-pointer items-center justify-center gap-2 self-start rounded-full px-4 text-[12px] font-medium text-main-text transition-colors ease-out-expo hover:bg-main-text/[0.06] disabled:opacity-50 md:self-auto"
  >
  <Broom size={14} weight="light" className={cn(isEmptying && "animate-spin")} />
  {isEmptying ? "Emptying..." : "Empty Trash"}
@@ -113,15 +114,15 @@ export default function TrashLibrary({ initialItems, folders = [] }: { initialIt
  )}
  </div>
 
- <div className="flex-1 min-h-0 px-4 md:px-8 pb-mobile-nav md:pb-0">
+ <div className="flex-1 min-h-0 px-4 pb-mobile-nav md:px-10 md:pb-0">
  {initialItems.length === 0 ? (
- <div className="flex h-full flex-col items-center justify-center gap-4 bg-surface-bg/30 rounded-[40px] border border-dashed border-main-border">
- <div className="w-16 h-16 bg-surface-bg rounded-2xl flex items-center justify-center text-muted-text/30">
- <TrashSimple size={32} weight="light" />
- </div>
+ <div className="glass-soft flex min-h-[50vh] flex-col items-center justify-center gap-4 rounded-[1.75rem] border border-dashed border-main-border">
+ <span className="glass-chip flex h-14 w-14 items-center justify-center rounded-2xl text-muted-text/40">
+ <TrashSimple size={26} weight="light" />
+ </span>
  <div className="text-center">
- <p className="text-xs text-muted-text ">Trash is empty</p>
- <p className="text-[11px] font-bold text-muted-text/50 mt-2">Deleted items will appear here</p>
+ <p className="text-[14px] font-medium text-main-text">Trash is empty</p>
+ <p className="mt-1.5 text-[12px] text-muted-text">Deleted items will appear here</p>
  </div>
  </div>
  ) : (
@@ -155,7 +156,7 @@ const menuItems = [
  onClick={(e) => { e.stopPropagation(); handleRestore(item.id); }}
  disabled={!!isProcessing}
  type="button"
- className="p-2 bg-panel-bg/90 border border-main-border rounded-xl text-emerald-600 hover:bg-emerald-600 hover:text-white shadow-lg transition-colors ease-out-expo cursor-pointer disabled:opacity-50"
+ className="glass-pill flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-main-text transition-colors ease-out-expo hover:bg-main-text hover:text-app-bg disabled:opacity-50"
  title="Restore"
  >
  <ArrowClockwise size={16} weight="light" className={cn(isProcessing === item.id && "animate-spin")} />
@@ -164,7 +165,7 @@ const menuItems = [
  onClick={(e) => { e.stopPropagation(); handlePermanentDelete(item.id); }}
  disabled={!!isProcessing}
  type="button"
- className="p-2 bg-panel-bg/90 border border-main-border rounded-xl text-rose-600 hover:bg-rose-600 hover:text-white shadow-lg transition-colors ease-out-expo cursor-pointer disabled:opacity-50"
+ className="glass-pill flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-main-text transition-colors ease-out-expo hover:bg-main-text hover:text-app-bg disabled:opacity-50"
  title="Delete Permanently"
  >
  <ShieldWarning size={16} weight="light" />

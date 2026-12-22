@@ -20,7 +20,7 @@ export function StatusBadgesRow({ item }: { item: MediaItem }) {
   if (!(item.isFavorite || item.isVault || item.isTrash)) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
-      {item.isFavorite && <StatusBadge icon={Heart} label="Favorite" iconClass="text-rose-500" />}
+      {item.isFavorite && <StatusBadge icon={Heart} label="Favorite" iconClass="text-white" />}
       {item.isVault && <StatusBadge icon={Lock} label="Vault" iconClass="text-primary" />}
       {item.isTrash && <StatusBadge icon={Trash} label="Trash" />}
     </div>

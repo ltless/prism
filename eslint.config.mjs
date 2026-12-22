@@ -10,7 +10,7 @@ const eslintConfig = defineConfig([
   {
     settings: {
       react: {
-        version: "18.3.0",
+        version: "detect",
       },
     },
     rules: {

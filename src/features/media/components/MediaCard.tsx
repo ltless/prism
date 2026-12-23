@@ -155,7 +155,7 @@ export const MediaCard = memo(function MediaCard({
     >
       <div
         className={cn(
-          "group/card relative aspect-[4/5] cursor-pointer overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]",
+          "group/card relative aspect-[4/5] cursor-pointer overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg/70",
           isSelected && "ring-1 ring-main-text/70"
         )}
         onMouseEnter={handleMouseEnter}

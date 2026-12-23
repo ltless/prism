@@ -32,7 +32,7 @@ export const ColorPalette = memo(function ColorPalette({ palette }: ColorPalette
             style={{ transition: "transform 400ms cubic-bezier(0.32,0.72,0,1)" }}
           >
             <span
-              className="h-full w-full rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]"
+              className="h-full w-full rounded-full"
               style={{ backgroundColor: color }}
             />
             <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0c0c0e] px-2 py-1 font-mono text-[10px] text-white opacity-0 ring-1 ring-white/15 transition-opacity duration-300 group-hover:opacity-100 group-focus-visible:opacity-100">

@@ -156,7 +156,6 @@ export function FolderListSection({ folders, dragOverFolderId = null, onDragOver
                   <span
                     className={cn(
                       "absolute left-0 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full",
-                      isActive && "ring-1 ring-main-text/10",
                       !isActive && "group-hover/folder:bg-main-text/6",
                     )}
                     style={{ color }}

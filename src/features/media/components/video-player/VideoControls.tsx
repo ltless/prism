@@ -70,7 +70,7 @@ export function VideoControls({
         {/* Playback Scrub Knob */}
         <div
           className={cn(
-            "w-3 h-3 rounded-full bg-main-text absolute transition-[opacity,transform] shadow border border-panel-bg",
+            "w-3 h-3 rounded-full bg-main-text absolute transition-[opacity,transform] border border-panel-bg",
             isDraggingProgress ? "opacity-100 scale-110" : "opacity-0 group-hover/progress:opacity-100"
           )}
           style={{

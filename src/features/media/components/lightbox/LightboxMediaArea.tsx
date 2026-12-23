@@ -8,8 +8,8 @@ import { VideoPlayer } from "../VideoPlayer";
 const FADE = { duration: 0.55, ease: [0.32, 0.72, 0, 1] as const };
 
 /**
- * Media switcher. Cross-fade only (transform + opacity). The plate is a
- * double-bezel so the picture sits in a machined tray, not flat on black.
+ * Media switcher. Cross-fade only (transform + opacity). The media sits in a
+ * flat plate with a single hairline border.
  */
 export function LightboxMediaArea({
   isVideo, mediaUrl, itemTitle, itemId, imgError, imgLoaded, setImgError, setImgLoaded, isInfoOpen,
@@ -33,7 +33,7 @@ export function LightboxMediaArea({
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.985 }}
           transition={FADE}
-          className="max-w-full max-h-full rounded-[1.35rem] p-1.5 ring-1 ring-white/10 bg-white/4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+          className="max-w-full max-h-full rounded-[1.35rem] p-1.5 ring-1 ring-white/10 bg-white/4"
         >
           <VideoPlayer src={mediaUrl} autoPlay className="max-w-full max-h-full rounded-[calc(1.35rem-0.375rem)]" />
         </m.div>
@@ -46,7 +46,7 @@ export function LightboxMediaArea({
           transition={FADE}
           className="flex items-center justify-center"
         >
-          <div className="flex flex-col items-center gap-4 rounded-[1.75rem] bg-white/4 px-10 py-9 ring-1 ring-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+          <div className="flex flex-col items-center gap-4 rounded-[1.75rem] bg-white/4 px-10 py-9 ring-1 ring-white/10">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/6 ring-1 ring-white/10">
               <ImageBroken size={26} weight="light" className="text-white/55" />
             </div>
@@ -70,7 +70,7 @@ export function LightboxMediaArea({
               <div className="h-16 w-24 rounded-2xl bg-white/5 ring-1 ring-white/8 animate-pulse" />
             </div>
           )}
-          <div className="rounded-[1.35rem] p-1.5 ring-1 ring-white/10 bg-white/4 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+          <div className="rounded-[1.35rem] p-1.5 ring-1 ring-white/10 bg-white/4">
             <m.img
               src={mediaUrl}
               alt={itemTitle}

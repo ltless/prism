@@ -212,23 +212,28 @@ export const TimelineGrid = memo(
       return gridRect.top - scrollRect.top + scrollEl.scrollTop;
     }, [parentRef]);
 
-    // The sticky rail sits below the floating TopBar; read its effective
-    // sticky top from computed style so jumps align headers just under it at
-    // both mobile and desktop breakpoints.
+    // The sticky rail is flush against the bottom edge of the floating TopBar.
+    // Sticky offsets in this scroll container are measured from its padded
+    // content box, so add the container's padding-top to get the real bottom
+    // edge of the rail in viewport coordinates.
     const stickyHeaderOffset = useCallback(() => {
       const navEl = navRef?.current;
+      const scrollEl = parentRef.current;
       if (navEl && typeof window !== "undefined") {
         const top = Number.parseFloat(window.getComputedStyle(navEl).top);
         const height =
           navEl.getBoundingClientRect().height || TIMELINE_NAV_HEIGHT;
-        if (Number.isFinite(top)) return top + height;
+        const padTop = scrollEl
+          ? Number.parseFloat(window.getComputedStyle(scrollEl).paddingTop) || 0
+          : 0;
+        if (Number.isFinite(top)) return padTop + top + height;
       }
       const desktop =
         typeof window !== "undefined" &&
         typeof window.matchMedia === "function" &&
         window.matchMedia("(min-width: 768px)").matches;
-      return TIMELINE_NAV_HEIGHT + (desktop ? 96 : 80);
-    }, [navRef]);
+      return TIMELINE_NAV_HEIGHT + (desktop ? 20 : 74);
+    }, [navRef, parentRef]);
 
     const scrollToGroup = useCallback(
       (year: number, month: number): boolean => {

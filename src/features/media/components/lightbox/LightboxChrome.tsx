@@ -17,8 +17,7 @@ export function ChromeIsland({
     <div
       className={cn(
         "pointer-events-auto rounded-full p-1",
-        "bg-[#0c0c0e]/60 ring-1 ring-white/15 backdrop-blur-2xl backdrop-saturate-150",
-        "shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_12px_36px_rgba(0,0,0,0.35)]",
+        "bg-[#0c0c0e]/90 ring-1 ring-white/15",
         className,
       )}
       style={{ transition: `transform 500ms ${EASE}, opacity 500ms ${EASE}` }}

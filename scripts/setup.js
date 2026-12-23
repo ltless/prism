@@ -21,9 +21,8 @@
  * if admin user already exists, promotes it to admin.
  */
 
-const readline = require('readline');
-
 const { banner, step, warn, err, SetupError } = require('./lib/ui');
+const { createPrompt, ask, askSecret } = require('./lib/prompt');
 const { parseArgs } = require('./lib/util');
 const { ensureDependencies } = require('./lib/deps');
 const { runEnvSetup } = require('./lib/env');
@@ -54,23 +53,6 @@ function readPipedLines() {
   });
 }
 
-function ask(rl, question, defaultValue) {
-  const hint = defaultValue ? ` \x1b[33m(${defaultValue})\x1b[0m` : '';
-  return new Promise((resolve) => {
-    rl.question(`  ${question}${hint}: `, (answer) => {
-      resolve(answer.trim() || defaultValue || '');
-    });
-  });
-}
-
-function askPassword(rl) {
-  return new Promise((resolve) => {
-    rl.question('  admin password (min 8 chars): ', (answer) => {
-      resolve(answer.trim());
-    });
-  });
-}
-
 async function promptAdmin() {
   let username;
   let password;
@@ -82,18 +64,28 @@ async function promptAdmin() {
     console.log(`  admin username: ${username}`);
     console.log(`  admin password: ${'*'.repeat(password.length)}`);
   } else {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    username = await ask(rl, 'admin username', 'admin');
-    if (username.length < 3 || username.length > 50) {
+    const { rl, state } = createPrompt();
+    try {
+      username = await ask(rl, 'admin username', 'admin');
+      if (username.length < 3 || username.length > 50) {
+        throw new SetupError('username must be 3-50 characters');
+      }
+      while (true) {
+        password = await askSecret(rl, 'admin password (min 8 chars)', state);
+        if (password.length < 8) {
+          err('password must be at least 8 characters. try again.');
+          continue;
+        }
+        const confirmation = await askSecret(rl, 'confirm password', state);
+        if (password !== confirmation) {
+          err('passwords do not match. try again.');
+          continue;
+        }
+        break;
+      }
+    } finally {
       rl.close();
-      throw new SetupError('username must be 3-50 characters');
     }
-    while (true) {
-      password = await askPassword(rl);
-      if (password.length >= 8) break;
-      err('password must be at least 8 characters. try again.');
-    }
-    rl.close();
   }
 
   if (username.length < 3 || username.length > 50) {
@@ -134,7 +126,7 @@ async function main() {
 
   // ─ 4. check / start postgres ─────────────
   step('4/7', 'checking PostgreSQL');
-  const pg = ensurePostgres({ useDocker: args.docker, env: envResult });
+  const pg = await ensurePostgres({ useDocker: args.docker, env: envResult });
 
   // ─ 5. push schema ────────────────
   step('5/7', 'applying database schema (postgres.sql)');

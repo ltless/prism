@@ -51,7 +51,7 @@ export function ProfileCard({ session, isUploading, coverSrc, profileSrc, onFile
         {coverSrc ? (
           <Image src={coverSrc} alt="" fill sizes="640px" className="object-cover transition-transform duration-700 ease-spring group-hover:scale-[1.03]" unoptimized />
         ) : (
-          <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-black/[0.04] to-black/[0.1] dark:from-white/[0.04] dark:to-white/[0.1]">
+          <span className="flex h-full w-full items-center justify-center bg-surface-bg">
             <ImageIcon className="h-5 w-5 text-muted-text" weight="light" />
           </span>
         )}
@@ -69,7 +69,7 @@ export function ProfileCard({ session, isUploading, coverSrc, profileSrc, onFile
             type="button"
             onClick={() => profileInputRef.current?.click()}
             aria-label="Change profile photo"
-            className="group relative -mt-8 h-16 w-16 shrink-0 overflow-hidden rounded-full bg-surface-bg ring-[3px] ring-panel-bg cursor-pointer"
+            className="group relative -mt-8 h-16 w-16 shrink-0 overflow-hidden rounded-full bg-surface-bg ring-1 ring-main-border cursor-pointer"
           >
             {profileSrc ? (
               <Image src={profileSrc} alt="" fill sizes="64px" className="object-cover transition-transform duration-700 ease-spring group-hover:scale-[1.06]" unoptimized />

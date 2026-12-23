@@ -43,8 +43,8 @@ export function StorageLimitSelector({ value, onChange, options = defaultOptions
             className={cn(
               "h-12 flex flex-col items-center justify-center rounded-full transition-all duration-500 ease-spring cursor-pointer",
               value === opt.value
-                ? "bg-main-text text-app-bg shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
-                : "bg-surface-bg text-muted-text ring-1 ring-black/[0.05] hover:text-main-text dark:ring-white/[0.08]"
+                ? "bg-main-text text-app-bg"
+                : "bg-surface-bg text-muted-text ring-1 ring-main-border hover:text-main-text"
             )}
           >
             <span className="text-[13px] font-medium tracking-tight">{opt.label}</span>

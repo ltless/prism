@@ -102,8 +102,8 @@ export function TopBar() {
     : <UploadSimple size={15} weight="light" />;
 
   const buttons = 3 + (session || authLoading ? 1 : 0);
-  // padding (p-1.5 = 12px) + buttons (h-9 = 36px) + gap-1 between visible buttons
-  const compactW = 12 + buttons * 36 + (buttons - 1) * 4;
+  // 1px border on both sides + padding (p-1.5 = 12px) + buttons (h-9 = 36px) + gap-1 between visible buttons
+  const compactW = 2 + 12 + buttons * 36 + (buttons - 1) * 4;
   const expandedW = shellW ? Math.min(EXPANDED, shellW) : 0;
 
   return (
@@ -133,7 +133,7 @@ export function TopBar() {
           />
 
           {session?.user?.role === "admin" && (
-            <div className={cn("hidden lg:grid", fold, compact ? "grid-cols-[0fr]" : "grid-cols-[1fr]")}>
+            <div className={cn("hidden lg:grid", fold, compact ? "-mr-1 grid-cols-[0fr]" : "grid-cols-[1fr]")}>
               <div className="overflow-hidden">
                 <div className="glass-chip flex h-9 items-center whitespace-nowrap rounded-full px-3.5">
                   <TopBarStats stats={stats} />
@@ -142,7 +142,7 @@ export function TopBar() {
             </div>
           )}
 
-          <div className="hidden min-w-0 overflow-hidden md:block md:flex-1">
+          <div className={cn("hidden min-w-0 overflow-hidden md:block md:flex-1", compact && "-mr-1")}>
             <form onSubmit={handleSearchSubmit} className="relative w-full min-w-0" role="search">
               <label htmlFor="topbar-search" className="sr-only">Search</label>
               <MagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-text/70" weight="light" />
@@ -168,7 +168,7 @@ export function TopBar() {
             </form>
           </div>
 
-          <div className={cn(fold, "grid-cols-[1fr]", compact ? "md:grid-cols-[1fr]" : "md:grid-cols-[0fr]")}>
+          <div className={cn(fold, "shrink-0 grid-cols-[1fr]", compact ? "md:grid-cols-[1fr]" : "md:-mr-1 md:grid-cols-[0fr]")}>
             <div className="overflow-hidden">
               <button
                 type="button"

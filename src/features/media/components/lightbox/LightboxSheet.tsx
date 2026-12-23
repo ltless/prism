@@ -17,7 +17,7 @@ export function LightboxSheet({
 }) {
   return (
     <section className={cn("rounded-[1.15rem] bg-white/[0.04] p-1 ring-1 ring-white/10", className)}>
-      <div className="overflow-hidden rounded-[calc(1.15rem-0.25rem)] bg-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+      <div className="overflow-hidden rounded-[calc(1.15rem-0.25rem)] bg-white/[0.03]">
         <div className="flex items-center gap-2 px-3 py-2">
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/8 ring-1 ring-white/10">
             <Icon size={11} weight="light" className="text-white/70" />

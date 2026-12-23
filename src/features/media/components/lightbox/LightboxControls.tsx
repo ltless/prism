@@ -136,7 +136,7 @@ function CounterPill({ visible, current, total }: { visible: boolean; current: n
           transition={SPRING}
           className="absolute bottom-5 left-1/2 z-20 -translate-x-1/2 pointer-events-none"
         >
-          <div className="rounded-full bg-[#0c0c0e] px-3.5 py-1.5 text-[11px] tabular-nums tracking-[0.14em] text-white/70 ring-1 ring-white/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+          <div className="rounded-full bg-[#0c0c0e] px-3.5 py-1.5 text-[11px] tabular-nums tracking-[0.14em] text-white/70 ring-1 ring-white/12">
             {String(current + 1).padStart(2, "0")}
             <span className="mx-1.5 text-white/30">/</span>
             {String(total).padStart(2, "0")}

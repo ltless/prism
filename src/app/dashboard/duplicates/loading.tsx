@@ -8,7 +8,7 @@ export default function DuplicatesLoading() {
         <div className="h-4 w-20 bg-surface-bg/60 rounded-md animate-pulse" />
       </div>
       {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="bg-panel-bg border border-main-border/30 rounded-md overflow-hidden shadow-card">
+        <div key={i} className="bg-panel-bg border border-main-border/30 rounded-md overflow-hidden">
           <div className="px-4 py-2 border-b border-main-border/20 flex items-center gap-2">
             <div className="h-4 w-16 bg-surface-bg rounded-md animate-pulse" />
             <div className="h-4 w-12 bg-surface-bg/60 rounded-md animate-pulse" />

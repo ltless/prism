@@ -1,6 +1,7 @@
 "use client";
 
 import { Spinner } from "@phosphor-icons/react";
+import { m } from "motion/react";
 import { cn } from "@/core/utils/cn";
 import {
   TIMELINE_MONTH_NAMES,
@@ -53,14 +54,20 @@ export function TimelineNav({
     <div
       ref={navRef}
       aria-busy={loadingKey !== null}
-      className="glass-bar sticky top-20 z-30 -mx-4 mb-5 border-b border-main-border/40 px-4 md:top-24 md:-mx-10 md:px-10"
+      className="glass-pill timeline-nav-in sticky top-[calc(max(0.75rem,env(safe-area-inset-top))-1.125rem)] z-30 mb-5 flex w-fit max-w-full items-center rounded-full py-1.5 pl-3.5 pr-1.5 md:top-[-4.75rem] md:max-w-[calc((100vw_-_var(--sidebar-w))/2_-_140px)]"
     >
-      <div className="flex h-14 items-center gap-3">
-        <div className="flex min-w-0 items-baseline gap-1.5 pr-1">
-          <p className="truncate text-[12px] font-medium tracking-[-0.01em] text-main-text">
+      <div className="flex h-9 min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 shrink-0 items-baseline gap-1.5 pr-0.5">
+          <p
+            key={`label-${currentYear}-${activeMonth ?? "all"}`}
+            className="timeline-label-in truncate text-[12px] font-medium tracking-[-0.01em] text-main-text"
+          >
             {label}
           </p>
-          <span className="text-[11px] tabular-nums text-muted-text">
+          <span
+            key={`count-${currentYear}-${activeMonth ?? "all"}-${activeCount}`}
+            className="timeline-count-in inline-block text-[11px] tabular-nums text-muted-text"
+          >
             {activeCount}
           </span>
           {loadingKey && (
@@ -72,7 +79,7 @@ export function TimelineNav({
           )}
         </div>
 
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar">
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar">
           {years.map((year) => {
             const isActive = year.year === currentYear;
             return (
@@ -84,13 +91,25 @@ export function TimelineNav({
                 aria-pressed={isActive}
                 title={`${year.year} · ${year.count}`}
                 className={cn(
-                  "h-7 shrink-0 cursor-pointer rounded-full px-2.5 text-[11px] tabular-nums transition-colors",
+                  "relative isolate h-7 shrink-0 cursor-pointer rounded-full px-2.5 text-[11px] tabular-nums transition-[color,background-color,transform] duration-200 ease-[var(--ease-out-expo)] active:scale-95",
                   isActive
-                    ? "bg-main-text text-app-bg"
+                    ? "text-app-bg"
                     : "text-muted-text hover:bg-main-text/6 hover:text-main-text",
                 )}
               >
-                {year.year}
+                {isActive && (
+                  <m.span
+                    layoutId="timeline-active-year"
+                    className="absolute inset-0 -z-10 rounded-full bg-main-text"
+                    transition={{
+                      type: "spring",
+                      stiffness: 480,
+                      damping: 36,
+                      mass: 0.65,
+                    }}
+                  />
+                )}
+                <span className="relative z-10">{year.year}</span>
               </button>
             );
           })}
@@ -108,13 +127,27 @@ export function TimelineNav({
                 aria-pressed={isActive}
                 title={`${TIMELINE_MONTH_NAMES[month.month - 1]} ${currentYear} · ${month.count}`}
                 className={cn(
-                  "h-7 shrink-0 cursor-pointer rounded-full px-2.5 text-[11px] tabular-nums transition-colors",
+                  "relative isolate h-7 shrink-0 cursor-pointer rounded-full px-2.5 text-[11px] tabular-nums transition-[color,background-color,transform] duration-200 ease-[var(--ease-out-expo)] active:scale-95",
                   isActive
-                    ? "glass-chip text-main-text"
+                    ? "text-main-text"
                     : "text-muted-text hover:bg-main-text/6 hover:text-main-text",
                 )}
               >
-                {TIMELINE_MONTH_SHORT[month.month - 1]}
+                {isActive && (
+                  <m.span
+                    layoutId="timeline-active-month"
+                    className="absolute inset-0 -z-10 rounded-full bg-surface-bg"
+                    transition={{
+                      type: "spring",
+                      stiffness: 480,
+                      damping: 36,
+                      mass: 0.65,
+                    }}
+                  />
+                )}
+                <span className="relative z-10">
+                  {TIMELINE_MONTH_SHORT[month.month - 1]}
+                </span>
               </button>
             );
           })}

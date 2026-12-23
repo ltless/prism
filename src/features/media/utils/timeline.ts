@@ -1,7 +1,7 @@
 import type { MediaItem } from "../types";
 
 /** Height of the sticky timeline nav, used to offset jumps and active rows. */
-export const TIMELINE_NAV_HEIGHT = 56;
+export const TIMELINE_NAV_HEIGHT = 50;
 
 export const TIMELINE_MONTH_NAMES = [
   "January",

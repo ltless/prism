@@ -1,4 +1,4 @@
-/** Shared pill/field styles. Liquid glass fills + hairline rims. */
+/** Shared pill/field styles. Flat fills + a single hairline border. */
 
 export const pillPrimary =
   "rounded-full bg-primary px-4 py-2 text-[13px] font-medium tracking-tight text-primary-foreground transition-all duration-500 ease-spring hover:opacity-90 disabled:opacity-40 cursor-pointer";

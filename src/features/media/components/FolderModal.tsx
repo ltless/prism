@@ -119,11 +119,11 @@ export function FolderModal({ onClose }: FolderModalProps) {
                   onClick={() => setSelectedColor(color.id)}
                   aria-label={`Color ${color.id}`}
                   className={cn("flex h-7 w-7 items-center justify-center rounded-full border-2 transition-[border-color,transform] duration-300 ease-out-expo cursor-pointer",
-                    selectedColor === color.id ? "scale-110 border-main-text shadow-md" : "border-transparent hover:scale-105"
+                    selectedColor === color.id ? "scale-110 border-main-text" : "border-transparent hover:scale-105"
                   )}
                   style={{ backgroundColor: color.hex }}
                 >
-                  {selectedColor === color.id && <span className="h-1.5 w-1.5 rounded-full bg-white shadow-sm" />}
+                  {selectedColor === color.id && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
                 </button>
               ))}
             </div>
@@ -136,7 +136,7 @@ export function FolderModal({ onClose }: FolderModalProps) {
               aria-pressed={isSmart}
               className={cn(
                 "glass-chip flex w-full items-center gap-2.5 rounded-2xl px-4 py-3 text-left transition-colors duration-300 ease-out-expo cursor-pointer",
-                isSmart ? "ring-1 ring-main-text/25" : "hover:bg-main-text/[0.06]"
+                isSmart ? "bg-main-text/[0.06]" : "hover:bg-main-text/[0.06]"
               )}
             >
               <Sparkle size={14} weight="fill" className={isSmart ? "text-main-text" : "text-muted-text"} />

@@ -21,7 +21,7 @@ export function ProfileStep({ profileImage, coverImage, isUploading, onFileUploa
  <input type="file" className="hidden" ref={profileInputRef} onChange={(e) => onFileUpload(e, 'profile')} accept="image/*" />
 
   <div className="glass-soft relative w-full rounded-[1.75rem] p-1.5">
-  <div className="relative overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+  <div className="relative overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg/60">
   <button type="button" onClick={() => coverInputRef.current?.click()} aria-label="Upload cover photo" className="group relative block h-28 w-full cursor-pointer overflow-hidden">
   {coverImage ? (
   <Image src={`/api/v1/media/files/${coverImage}`} alt="Cover" fill sizes="(max-width: 768px) 100vw, 500px" className="object-cover transition-transform duration-700 ease-spring group-hover:scale-[1.03]" unoptimized priority />
@@ -39,7 +39,7 @@ export function ProfileStep({ profileImage, coverImage, isUploading, onFileUploa
   </div>
 
   <div className="absolute -bottom-7 left-5">
-  <button type="button" onClick={() => profileInputRef.current?.click()} aria-label="Upload profile photo" className="group relative block h-16 w-16 cursor-pointer overflow-hidden rounded-full bg-surface-bg ring-[3px] ring-panel-bg">
+  <button type="button" onClick={() => profileInputRef.current?.click()} aria-label="Upload profile photo" className="group relative block h-16 w-16 cursor-pointer overflow-hidden rounded-full bg-surface-bg ring-1 ring-main-border">
   {profileImage ? (
   <Image src={`/api/v1/media/files/${profileImage}`} alt="Profile" fill sizes="64px" className="object-cover transition-transform duration-700 ease-spring group-hover:scale-[1.06]" unoptimized priority />
   ) : (

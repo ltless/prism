@@ -10,7 +10,7 @@ export function FinishStep() {
  initial={{ scale: 0.6, opacity: 0 }}
  animate={{ scale: 1, opacity: 1 }}
  transition={{ type: "spring", stiffness: 480, damping: 26 }}
- className="flex h-16 w-16 items-center justify-center rounded-[1.5rem] bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+ className="flex h-16 w-16 items-center justify-center rounded-[1.5rem] bg-primary text-primary-foreground"
  >
  <Check size={30} weight="light" />
  </m.span>

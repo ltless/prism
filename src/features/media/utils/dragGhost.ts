@@ -91,7 +91,7 @@ export function buildDragStack(frontUrl: string, otherUrls: string[], total: num
 /** Single-item drag image: one card, no fan-out stack. */
 export function buildSingleGhost(frontUrl: string): HTMLDivElement {
   const ghost = document.createElement("div");
-  ghost.className = "w-16 h-16 rounded-xl border border-white/20 shadow-2xl overflow-hidden bg-black/40";
+  ghost.className = "w-16 h-16 rounded-xl border border-white/20 overflow-hidden bg-black/40";
   const img = document.createElement("img");
   img.src = frontUrl;
   img.className = "w-full h-full object-cover opacity-80";

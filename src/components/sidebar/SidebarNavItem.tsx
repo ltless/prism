@@ -51,7 +51,7 @@ export function SidebarNavItem({ item, isExpanded }: SidebarNavItemProps) {
           <m.span
             layoutId="sidebar-nav-disc"
             transition={{ type: "spring", stiffness: 480, damping: 34 }}
-            className="absolute inset-0 rounded-full bg-main-text shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+            className="absolute inset-0 rounded-full bg-main-text"
           />
         )}
         <Icon size={15} weight={isActive ? "fill" : "light"} className="relative" />

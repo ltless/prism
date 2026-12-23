@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { Toaster } from "sonner";
+import { CheckCircle, Info, Spinner, Warning, X } from "@phosphor-icons/react";
 import { useTheme } from "./ThemeProvider";
 
 /**
@@ -17,7 +18,7 @@ export function ThemeAwareLayoutClient() {
  const meta = document.querySelector('meta[name="theme-color"]');
   const color = theme === "dark" ? "#0A0A09" : "#FAF9F6";
  if (meta) {
- meta.setAttribute("content", color);
+  meta.setAttribute("content", color);
  } else {
  const m = document.createElement("meta");
  m.name = "theme-color";
@@ -31,16 +32,18 @@ export function ThemeAwareLayoutClient() {
  theme={theme}
  position="bottom-right"
  closeButton
- toastOptions={{
- classNames: {
- toast: "group-[.toaster]:bg-panel-bg group-[.toaster]:text-main-text group-[.toaster]:border group-[.toaster]:border-main-border/30 group-[.toaster]:rounded-lg group-[.toaster]:shadow-sm group-[.toaster]:p-4 group-[.toaster]:flex group-[.toaster]:items-center group-[.toaster]:gap-3",
-  title: "group-[.toast]:text-xs group-[.toast]:font-bold group-[.toast]:uppercase group-[.toast]:tracking-[0.1em] group-[.toast]:text-main-text",
-  description: "group-[.toast]:text-xs group-[.toast]:font-semibold group-[.toast]:uppercase group-[.toast]:tracking-wider group-[.toast]:text-muted-text",
-  actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground group-[.toast]:rounded-lg group-[.toast]:text-xs group-[.toast]:uppercase group-[.toast]:",
-  cancelButton: "group-[.toast]:bg-surface-bg group-[.toast]:text-muted-text group-[.toast]:rounded-lg group-[.toast]:text-xs group-[.toast]:uppercase group-[.toast]:",
- closeButton: "group-[.toast]:bg-panel-bg group-[.toast]:border-main-border/30 group-[.toast]:rounded-lg group-[.toast]:text-muted-text hover:group-[.toast]:text-main-text"
- }
+ offset={{ bottom: 20, right: 20 }}
+ mobileOffset={{ bottom: "calc(var(--mobile-nav-h, 3.5rem) + 16px)", left: 16, right: 16 }}
+ style={{ "--width": "320px" } as CSSProperties}
+ icons={{
+   success: <CheckCircle size={15} weight="fill" />,
+   error: <Warning size={15} weight="fill" />,
+   warning: <Warning size={15} weight="fill" />,
+   info: <Info size={15} weight="fill" />,
+   loading: <Spinner size={15} weight="bold" className="animate-spin" />,
+   close: <X size={12} weight="light" />,
  }}
+ toastOptions={{ duration: 4000 }}
  />
  );
 }

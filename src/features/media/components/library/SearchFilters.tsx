@@ -68,7 +68,7 @@ export function SearchFilters() {
         type="button"
         onClick={() => updateParam("type", mimeType === "image" ? null : "image")}
         aria-pressed={mimeType === "image"}
-        className={cn(chip, mimeType === "image" && "bg-main-text text-app-bg ring-main-text")}
+        className={cn(chip, mimeType === "image" && "bg-main-text text-app-bg")}
       >
         <ImageIcon size={13} weight="regular" />
         Images
@@ -77,7 +77,7 @@ export function SearchFilters() {
         type="button"
         onClick={() => updateParam("type", mimeType === "video" ? null : "video")}
         aria-pressed={mimeType === "video"}
-        className={cn(chip, mimeType === "video" && "bg-main-text text-app-bg ring-main-text")}
+        className={cn(chip, mimeType === "video" && "bg-main-text text-app-bg")}
       >
         <Video size={13} weight="regular" />
         Videos

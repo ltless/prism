@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LazyMotion, domAnimation } from "motion/react";
+import { LazyMotion, domLayout } from "motion/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { AuthProvider } from "@/lib/auth/AuthContext";
@@ -28,7 +28,7 @@ export function Providers({
 
   return (
   <QueryClientProvider client={queryClient}>
-  <LazyMotion features={domAnimation} strict>
+  <LazyMotion features={domLayout} strict>
   <AuthProvider>
   <ThemeProvider initialTheme={theme}>
   <ThemePreferencesSaver />

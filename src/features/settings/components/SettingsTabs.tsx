@@ -36,7 +36,7 @@ export function SettingsTabs({ tabs, activeTab, onTabChange }: SettingsTabsProps
                 <m.span
                   layoutId="settings-seg-pill"
                   transition={reducedMotion ? { duration: 0 } : { duration: 0.45, ease: [0.32, 0.72, 0, 1] }}
-                  className="absolute inset-0 rounded-full bg-main-text shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                  className="absolute inset-0 rounded-full bg-main-text"
                 />
               )}
               <Icon size={14} weight="light" className="relative z-10" />

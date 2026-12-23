@@ -42,7 +42,7 @@ export function Sidebar({ folders = [] }: { folders?: FolderType[] }) {
         <div className="glass relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.7rem]">
           <nav
             aria-label="Primary"
-            className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden custom-scroll px-2 py-3"
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden custom-scroll p-2"
           >
             <div className="flex flex-col gap-0.5">
               {mainItems.map((item) => (
@@ -52,7 +52,7 @@ export function Sidebar({ folders = [] }: { folders?: FolderType[] }) {
 
             <SidebarFolders folders={folders} isExpanded={isExpanded} />
 
-            <div className="mt-auto flex flex-col gap-0.5 pt-2">
+            <div className="mt-auto flex flex-col gap-0.5">
               <SidebarSectionLabel label="Tools" isExpanded={isExpanded} />
               {toolItems.map((item) => (
                 <SidebarNavItem key={item.path} item={item} isExpanded={isExpanded} />
@@ -73,10 +73,6 @@ export function Sidebar({ folders = [] }: { folders?: FolderType[] }) {
           )}
           style={{ transition: `color 400ms ${EASE}` }}
         >
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-r-full ring-1 ring-black/6 dark:ring-white/10 [clip-path:inset(-2px_-2px_-2px_1px)]"
-          />
           <span
             className="relative inline-flex"
             style={{

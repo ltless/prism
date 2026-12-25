@@ -1,6 +1,6 @@
 module github.com/ltless/prism
 
-go 1.27.2
+go 1.26.0
 
 require (
 	github.com/ebitengine/purego v0.11.3

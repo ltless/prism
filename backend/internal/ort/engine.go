@@ -92,7 +92,7 @@ func NewEngine(options ...Option) (*Engine, error) {
 	preloadDependencies(cfg.libraryPath)
 	handle, err := sys.LoadLibrary(cfg.libraryPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to load onnxruntime library: %w (è¯·ç¡®è®¤ CPU/GPU æž„å»ºä¸Žä¾èµ–çŽ¯å¢ƒåŒ¹é…)", err)
+		return nil, fmt.Errorf("failed to load onnxruntime library: %w (check CPU/GPU build and dependencies)", err)
 	}
 	fail := func(err error) (*Engine, error) {
 		sys.FreeLibrary(handle)

@@ -97,7 +97,6 @@ func (s *Service) GetDashboard(ctx context.Context, userID string, params Dashbo
 		}
 		minScoreIdx := argIdx
 		args = append(args, params.MinScore)
-		argIdx++
 
 		// Inline the tag match as a subquery instead of materializing the ID
 		// list in Go and re-inlining it as N placeholders: a broad

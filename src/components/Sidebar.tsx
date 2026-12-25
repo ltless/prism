@@ -7,6 +7,7 @@ import {
   Trash,
   CaretLeft,
   PencilSimple,
+  Sparkle,
 } from "@phosphor-icons/react";
 import { cn } from "@/core/utils/cn";
 import type { Folder as FolderType } from "@/features/media/types";
@@ -23,6 +24,7 @@ const mainItems = [
 
 const toolItems = [
   { name: "Editor", icon: PencilSimple, path: "/editor" },
+  { name: "Similar", icon: Sparkle, path: "/dashboard/similar" },
   { name: "Duplicates", icon: Copy, path: "/dashboard/duplicates" },
 ];
 

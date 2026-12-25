@@ -149,3 +149,52 @@ func (s *Service) RankSemantic(ctx context.Context, tdb *db.TenantDB, userID, qu
 	})
 	return hits, nil
 }
+
+// RankSimilar scores candidateIDs against the stored embedding for mediaID.
+// Unlike RankSemantic it needs no model runtime: persisted vectors are enough,
+// so similar-photo lookups keep working when the AI assets are offline.
+// Returns nil, nil when the source or tenant has no embedding.
+func (s *Service) RankSimilar(ctx context.Context, tdb *db.TenantDB, userID, mediaID string, candidateIDs []string) ([]ScoredID, error) {
+	if s == nil || len(candidateIDs) == 0 {
+		return nil, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	ui := s.index.user(userID)
+	n, err := ui.ensureLoaded(ctx, tdb, userID)
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		return nil, nil
+	}
+
+	ui.mu.RLock()
+	src, ok := ui.vectors[mediaID]
+	if !ok || len(src) == 0 {
+		ui.mu.RUnlock()
+		return nil, nil
+	}
+	hits := make([]ScoredID, 0, len(candidateIDs))
+	for _, id := range candidateIDs {
+		if id == mediaID {
+			continue
+		}
+		vec, ok := ui.vectors[id]
+		if !ok || len(vec) != len(src) {
+			continue
+		}
+		hits = append(hits, ScoredID{ID: id, Score: Cosine(src, vec)})
+	}
+	ui.mu.RUnlock()
+
+	sort.Slice(hits, func(i, j int) bool {
+		if hits[i].Score == hits[j].Score {
+			return hits[i].ID < hits[j].ID
+		}
+		return hits[i].Score > hits[j].Score
+	})
+	return hits, nil
+}

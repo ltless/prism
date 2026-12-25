@@ -137,6 +137,7 @@ export function Lightbox({ item, onClose, onNext, onPrev, currentIndex, totalIte
                 isInfoOpen={isInfoOpen}
                 onClose={onClose}
                 onEdit={() => setIsEditing(true)}
+                onFindSimilar={!isVideo ? () => router.push(`/dashboard/similar?id=${encodeURIComponent(item.id)}`) : undefined}
                 onInfoToggle={() => setIsInfoOpen(v => !v)}
                 onPrev={onPrev}
                 onNext={onNext}

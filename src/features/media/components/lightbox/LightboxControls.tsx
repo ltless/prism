@@ -1,7 +1,7 @@
 "use client";
 
 import { m, AnimatePresence } from "motion/react";
-import { X, Download, CaretLeft, CaretRight, Info, Play, Pause, PencilSimple } from "@phosphor-icons/react";
+import { X, Download, CaretLeft, CaretRight, Info, Play, Pause, PencilSimple, Sparkle } from "@phosphor-icons/react";
 import { cn } from "@/core/utils/cn";
 import { ChromeIsland, IslandButton } from "./LightboxChrome";
 import { CHROME_EASE } from "./chromeEase";
@@ -55,11 +55,12 @@ interface TopBarProps {
   isInfoOpen: boolean;
   onClose: () => void;
   onEdit: () => void;
+  onFindSimilar?: () => void;
   onInfoToggle: () => void;
   slideshow?: { isPlaying: boolean; onToggle: () => void };
 }
 
-function TopBar({ visible, title, mediaUrl, isInfoOpen, onClose, onEdit, onInfoToggle, slideshow }: TopBarProps) {
+function TopBar({ visible, title, mediaUrl, isInfoOpen, onClose, onEdit, onFindSimilar, onInfoToggle, slideshow }: TopBarProps) {
   return (
     <AnimatePresence>
       {visible ? (
@@ -97,6 +98,11 @@ function TopBar({ visible, title, mediaUrl, isInfoOpen, onClose, onEdit, onInfoT
             <IslandButton onClick={onEdit} aria-label="Edit">
               <PencilSimple size={16} weight="light" />
             </IslandButton>
+            {onFindSimilar && (
+              <IslandButton onClick={onFindSimilar} aria-label="Find similar">
+                <Sparkle size={16} weight="light" />
+              </IslandButton>
+            )}
             <a
               href={mediaUrl}
               download={title}
@@ -156,6 +162,7 @@ interface LightboxControlsProps {
   isInfoOpen: boolean;
   onClose: () => void;
   onEdit: () => void;
+  onFindSimilar?: () => void;
   onInfoToggle: () => void;
   onPrev?: () => void;
   onNext?: () => void;
@@ -164,7 +171,7 @@ interface LightboxControlsProps {
 
 export function LightboxControls({
   view, counter, title, mediaUrl, isInfoOpen,
-  onClose, onEdit, onInfoToggle, onPrev, onNext, slideshow,
+  onClose, onEdit, onFindSimilar, onInfoToggle, onPrev, onNext, slideshow,
 }: LightboxControlsProps) {
   return (
     <>
@@ -177,6 +184,7 @@ export function LightboxControls({
         isInfoOpen={isInfoOpen}
         onClose={onClose}
         onEdit={onEdit}
+        onFindSimilar={onFindSimilar}
         onInfoToggle={onInfoToggle}
         slideshow={slideshow}
       />

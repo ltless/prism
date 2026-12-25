@@ -36,6 +36,8 @@ type MediaItem struct {
 	Duration        *int       `json:"duration"`
 	TranscodeStatus *string    `json:"transcodeStatus"`
 	Tags            []MediaTag `json:"tags,omitempty"`
+	// Similarity is only populated by FindSimilar (cosine score vs the source).
+	Similarity float64 `json:"similarity,omitempty"`
 }
 
 type ListResponse struct {

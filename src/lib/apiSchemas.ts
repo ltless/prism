@@ -69,10 +69,17 @@ export const mediaItemSchema = z.looseObject({
   createdAt: z.number().nullable().optional(),
   duration: z.number().nullable().optional(),
   transcodeStatus: z.string().nullable().optional(),
+  similarity: z.number().optional(),
 });
 
 export const mediaListSchema = z.object({
   // Go's nil slice encodes as null; normalize both to an empty array.
+  items: z.array(mediaItemSchema).nullable().transform((items) => items ?? []),
+  total: z.number(),
+});
+
+/** GET /api/v1/media/:id/similar — items carry `similarity` (0..1). */
+export const similarResponseSchema = z.object({
   items: z.array(mediaItemSchema).nullable().transform((items) => items ?? []),
   total: z.number(),
 });

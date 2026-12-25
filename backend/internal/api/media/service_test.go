@@ -808,40 +808,38 @@ func TestService_CreateWithinQuota_ConcurrentRespectsLimit(t *testing.T) {
 }
 
 // F4: the embedded-items scan for duplicate detection must be capped and must
-// filter out metadata-less rows in SQL, not after loading them into memory.
+// only read items with a stored embedding (media_embeddings join).
 func TestService_QueryEmbeddedItems_CappedAtLimit(t *testing.T) {
 	pool := setupTenantDB(t)
 	svc := NewService(pool, nil)
+	ctx := context.Background()
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	defer tdb.Close()
 
-	embedMeta := `{"embedding":[0.1,0.2]}`
 	const extra = 5
 	for i := 0; i < maxEmbeddedItems+extra; i++ {
-		if _, _, err := svc.Create(context.Background(), "test-user", "", fmt.Sprintf("e%d.jpg", i), "E", "image/jpeg",
-			fmt.Sprintf("he%d", i), 10, nil, nil, nil, &embedMeta, nil, nil); err != nil {
+		item, _, err := svc.Create(ctx, "test-user", "", fmt.Sprintf("e%d.jpg", i), "E", "image/jpeg",
+			fmt.Sprintf("he%d", i), 10, nil, nil, nil, nil, nil, nil)
+		if err != nil {
 			t.Fatalf("create %d: %v", i, err)
 		}
+		insertTestEmbedding(t, tdb, "test-user", item.ID, []float32{1, 0})
 	}
-	// Rows without any metadata must be filtered by the query itself.
+	// Rows without an embedding must be filtered by the query itself.
 	for i := 0; i < 3; i++ {
-		if _, _, err := svc.Create(context.Background(), "test-user", "", fmt.Sprintf("n%d.jpg", i), "N", "image/jpeg",
+		if _, _, err := svc.Create(ctx, "test-user", "", fmt.Sprintf("n%d.jpg", i), "N", "image/jpeg",
 			fmt.Sprintf("hn%d", i), 10, nil, nil, nil, nil, nil, nil); err != nil {
 			t.Fatalf("create no-meta %d: %v", i, err)
 		}
 	}
 
-	tdb, err := pool.Get(context.Background(), "test-user")
-	if err != nil {
-		t.Fatalf("get tenant db: %v", err)
-	}
-	defer tdb.Close()
-	selectCols := `id, title, file_path, mime_type, size, width, height, hash,
-		folder_id, is_favorite, is_trash, is_vault, captured_at, updated_at, created_at,
-		metadata, duration, transcode_status`
-
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
-	withEmb, err := svc.queryEmbeddedItems(context.Background(), tdb, "test-user", selectCols, false)
+	withEmb, err := svc.queryEmbeddedItems(ctx, tdb, "test-user", false)
 	if err != nil {
 		t.Fatalf("queryEmbeddedItems: %v", err)
 	}
@@ -1025,24 +1023,32 @@ func TestService_GetDashboard_SmartFolderLargeMatch(t *testing.T) {
 func TestService_IncludeVaultGates(t *testing.T) {
 	pool := setupTenantDB(t)
 	svc := NewService(pool, nil)
+	ctx := context.Background()
 
-	near := `{"embedding":[1,0]}`
-	far := `{"embedding":[1,100]}`
-
-	mk := func(title, hash, metadata string) *MediaItem {
-		it, _, err := svc.Create(context.Background(), "test-user", "", hash+".jpg", title, "image/jpeg", hash, 100, nil, nil, nil, &metadata, nil, nil)
+	mk := func(title, hash string) *MediaItem {
+		it, _, err := svc.Create(ctx, "test-user", "", hash+".jpg", title, "image/jpeg", hash, 100, nil, nil, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("create %s: %v", title, err)
 		}
 		return it
 	}
-	mk("plain", "hz-far", far)
-	mk("sim-a", "hz-sima", near)
-	mk("sim-b", "hz-simb", near)
-	vaulted := mk("sim-c", "hz-simc", near)
-	if err := svc.Update(context.Background(), "test-user", vaulted.ID, map[string]interface{}{"is_vault": true}); err != nil {
+	far := mk("plain", "hz-far")
+	simA := mk("sim-a", "hz-sima")
+	simB := mk("sim-b", "hz-simb")
+	vaulted := mk("sim-c", "hz-simc")
+	if err := svc.Update(ctx, "test-user", vaulted.ID, map[string]interface{}{"is_vault": true}); err != nil {
 		t.Fatalf("mark vault: %v", err)
 	}
+
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	defer tdb.Close()
+	insertTestEmbedding(t, tdb, "test-user", far.ID, []float32{0, 1})
+	insertTestEmbedding(t, tdb, "test-user", simA.ID, []float32{1, 0})
+	insertTestEmbedding(t, tdb, "test-user", simB.ID, []float32{1, 0})
+	insertTestEmbedding(t, tdb, "test-user", vaulted.ID, []float32{1, 0})
 
 	// Search: raw rows are 4; locked must return the 3 non-vault items.
 	s, err := svc.Search(context.Background(), "test-user", SearchParams{Limit: 50})
@@ -1312,6 +1318,143 @@ func TestService_SearchSemanticRanksCandidatesAndFallsBack(t *testing.T) {
 	}
 	if floor.Total != 1 || floor.Items[0].ID != a.ID {
 		t.Fatalf("expected keyword fallback to find alpha, got %+v", floor)
+	}
+}
+
+// insertTestEmbedding stores one normalized-ish test vector for mediaID.
+func insertTestEmbedding(t *testing.T, tdb *db.TenantDB, userID, mediaID string, vec []float32) {
+	t.Helper()
+	if _, err := tdb.Exec(context.Background(),
+		`INSERT INTO media_embeddings (media_id, user_id, model, dimensions, embedding, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, 1)
+		 ON CONFLICT (media_id) DO UPDATE
+		 SET user_id = EXCLUDED.user_id, model = EXCLUDED.model,
+		     dimensions = EXCLUDED.dimensions, embedding = EXCLUDED.embedding`,
+		mediaID, userID, ai.EmbeddingModel, len(vec), ai.EncodeEmbedding(vec)); err != nil {
+		t.Fatalf("insert embedding for %s: %v", mediaID, err)
+	}
+}
+
+type fakeSimilarFinder struct {
+	fakeSemantic
+	similarCalls int
+	sourceID     string
+	similarCands map[string]bool
+	hits         []ai.ScoredID
+	similarErr   error
+}
+
+func (f *fakeSimilarFinder) RankSimilar(ctx context.Context, tdb *db.TenantDB, userID, mediaID string, candidateIDs []string) ([]ai.ScoredID, error) {
+	f.similarCalls++
+	f.sourceID = mediaID
+	f.similarCands = make(map[string]bool, len(candidateIDs))
+	for _, id := range candidateIDs {
+		f.similarCands[id] = true
+	}
+	if f.similarErr != nil {
+		return nil, f.similarErr
+	}
+	return f.hits, nil
+}
+
+func TestService_FindSimilar_RanksFiltersAndGates(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+
+	mk := func(title, hash string) *MediaItem {
+		it, _, err := svc.Create(ctx, "test-user", "", hash+".jpg", title, "image/jpeg", hash, 100, nil, nil, nil, nil, nil, nil)
+		if err != nil {
+			t.Fatalf("create %s: %v", title, err)
+		}
+		return it
+	}
+	source := mk("source", "sim-src")
+	a := mk("a", "sim-a")
+	b := mk("b", "sim-b")
+	c := mk("c", "sim-c")
+	vaulted := mk("vaulted", "sim-vault")
+	trashed := mk("trashed", "sim-trash")
+	if err := svc.Update(ctx, "test-user", vaulted.ID, map[string]interface{}{"is_vault": true}); err != nil {
+		t.Fatalf("vault: %v", err)
+	}
+	if err := svc.Update(ctx, "test-user", trashed.ID, map[string]interface{}{"is_trash": true}); err != nil {
+		t.Fatalf("trash: %v", err)
+	}
+
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	defer tdb.Close()
+	for _, it := range []*MediaItem{source, a, b, c, vaulted, trashed} {
+		insertTestEmbedding(t, tdb, "test-user", it.ID, []float32{1, 0})
+	}
+
+	finder := &fakeSimilarFinder{hits: []ai.ScoredID{
+		{ID: a.ID, Score: 0.90},
+		{ID: b.ID, Score: 0.80},
+		{ID: c.ID, Score: 0.60}, // below both the floor and the relative margin
+	}}
+	svc.SetSemanticSearcher(finder)
+
+	resp, err := svc.FindSimilar(ctx, "test-user", source.ID, false, 0)
+	if err != nil {
+		t.Fatalf("FindSimilar: %v", err)
+	}
+	if finder.similarCalls != 1 || finder.sourceID != source.ID {
+		t.Fatalf("finder calls=%d source=%q", finder.similarCalls, finder.sourceID)
+	}
+	if finder.similarCands[a.ID] != true || finder.similarCands[source.ID] != true {
+		t.Fatalf("expected non-trash candidates to include source and a: %+v", finder.similarCands)
+	}
+	if finder.similarCands[trashed.ID] || finder.similarCands[vaulted.ID] {
+		t.Fatalf("locked run leaked trash/vault candidates: %+v", finder.similarCands)
+	}
+	if resp.Total != 2 || len(resp.Items) != 2 {
+		t.Fatalf("expected 2 similar items, got total=%d len=%d", resp.Total, len(resp.Items))
+	}
+	if resp.Items[0].ID != a.ID || resp.Items[1].ID != b.ID {
+		t.Fatalf("unexpected order: %s, %s", resp.Items[0].ID, resp.Items[1].ID)
+	}
+	if resp.Items[0].Similarity < 0.899 || resp.Items[0].Similarity > 0.901 {
+		t.Fatalf("unexpected similarity: %v", resp.Items[0].Similarity)
+	}
+
+	// Limit caps the result set.
+	limited, err := svc.FindSimilar(ctx, "test-user", source.ID, false, 1)
+	if err != nil {
+		t.Fatalf("FindSimilar limited: %v", err)
+	}
+	if limited.Total != 1 || len(limited.Items) != 1 || limited.Items[0].ID != a.ID {
+		t.Fatalf("unexpected limited response: %+v", limited)
+	}
+
+	// Unlocked run includes vault candidates, still excludes trash.
+	if _, err := svc.FindSimilar(ctx, "test-user", source.ID, true, 0); err != nil {
+		t.Fatalf("FindSimilar unlocked: %v", err)
+	}
+	if !finder.similarCands[vaulted.ID] {
+		t.Fatalf("unlocked run should include vault candidates")
+	}
+	if finder.similarCands[trashed.ID] {
+		t.Fatalf("trash candidate leaked into similar query")
+	}
+
+	// Finder errors surface to the handler (which maps them to 500).
+	finder.similarErr = errors.New("boom")
+	if _, err := svc.FindSimilar(ctx, "test-user", source.ID, false, 0); err == nil {
+		t.Fatal("expected finder error to propagate")
+	}
+
+	// No semantic searcher wired: graceful empty response.
+	plain := NewService(pool, nil)
+	empty, err := plain.FindSimilar(ctx, "test-user", source.ID, false, 0)
+	if err != nil {
+		t.Fatalf("FindSimilar without finder: %v", err)
+	}
+	if empty.Total != 0 || empty.Items == nil || len(empty.Items) != 0 {
+		t.Fatalf("expected non-nil empty response, got %+v", empty)
 	}
 }
 

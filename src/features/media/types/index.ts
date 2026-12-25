@@ -55,6 +55,8 @@ export interface MediaItem {
   duration?: number | null;
   transcodeStatus?: string | null;
   tags?: MediaTag[];
+  /** Cosine similarity vs. the source photo (only set on /similar results). */
+  similarity?: number;
 }
 
 export interface SmartFolderFilter {

@@ -2,11 +2,12 @@ package media
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"github.com/ltless/prism/internal/db"
 	"log"
 	"math"
+
+	"github.com/ltless/prism/internal/ai"
+	"github.com/ltless/prism/internal/db"
 )
 
 type DuplicateGroup struct {
@@ -32,8 +33,14 @@ const maxEmbeddedItems = 1000
 
 type embeddedItem struct {
 	item      MediaItem
-	embedding []float64
+	embedding []float32
 }
+
+// embeddedSelectCols qualifies the shared media columns for the join against
+// media_embeddings (both tables have user_id/updated_at).
+const embeddedSelectCols = `m.id, m.title, m.file_path, m.mime_type, m.size, m.width, m.height, m.hash,
+	m.folder_id, m.is_favorite, m.is_trash, m.is_vault, m.captured_at, m.updated_at, m.created_at,
+	m.metadata, m.duration, m.transcode_status`
 
 func (s *Service) GetDuplicates(ctx context.Context, userID string, includeVault bool) (*DuplicatesResponse, error) {
 	tdb, err := s.pool.Get(ctx, userID)
@@ -51,7 +58,7 @@ func (s *Service) GetDuplicates(ctx context.Context, userID string, includeVault
 		return nil, err
 	}
 
-	withEmb, err := s.queryEmbeddedItems(ctx, tdb, userID, selectCols, includeVault)
+	withEmb, err := s.queryEmbeddedItems(ctx, tdb, userID, includeVault)
 	if err != nil {
 		return nil, err
 	}
@@ -109,35 +116,45 @@ func (s *Service) queryExactDuplicates(ctx context.Context, tdb *db.TenantDB, us
 	return groups, exactHashes, nil
 }
 
-// queryEmbeddedItems loads non-trash media carrying an AI embedding, capped
-// at maxEmbeddedItems rows — near-duplicate clustering is O(n^2) over this
-// slice, so the load must be bounded no matter how large the library is.
-func (s *Service) queryEmbeddedItems(ctx context.Context, tdb *db.TenantDB, userID, selectCols string, includeVault bool) ([]embeddedItem, error) {
-	vaultClause := " AND is_vault = FALSE"
+// queryEmbeddedItems loads non-trash media carrying an AI embedding from
+// media_embeddings, capped at maxEmbeddedItems rows — near-duplicate
+// clustering is O(n^2) over this slice, so the load must be bounded no matter
+// how large the library is.
+func (s *Service) queryEmbeddedItems(ctx context.Context, tdb *db.TenantDB, userID string, includeVault bool) ([]embeddedItem, error) {
+	vaultClause := " AND m.is_vault = FALSE"
 	if includeVault {
 		vaultClause = ""
 	}
-	allRows, err := tdb.Query(ctx, fmt.Sprintf(
-		`SELECT %s FROM media WHERE user_id = $1 AND is_trash = FALSE%s AND metadata IS NOT NULL
-		ORDER BY created_at DESC, id DESC LIMIT %d`, selectCols, vaultClause, maxEmbeddedItems), userID)
+	rows, err := tdb.Query(ctx, fmt.Sprintf(
+		`SELECT %s, e.embedding
+		FROM media m
+		JOIN media_embeddings e ON e.media_id = m.id AND e.user_id = m.user_id
+		WHERE m.user_id = $1 AND m.is_trash = FALSE AND e.model = $2%s
+		ORDER BY m.created_at DESC, m.id DESC LIMIT %d`,
+		embeddedSelectCols, vaultClause, maxEmbeddedItems), userID, ai.EmbeddingModel)
 	if err != nil {
-		return nil, fmt.Errorf("query all media: %w", err)
+		return nil, fmt.Errorf("query embedded media: %w", err)
 	}
-	defer allRows.Close()
+	defer rows.Close()
 
 	var withEmb []embeddedItem
-	for allRows.Next() {
-		item, err := scanMediaItem(allRows)
-		if err != nil || item.Metadata == nil {
+	for rows.Next() {
+		var item MediaItem
+		var raw []byte
+		dest, finalize := scanMediaItemDest(&item)
+		dest = append(dest, &raw)
+		if err := rows.Scan(dest...); err != nil {
+			return nil, fmt.Errorf("scan embedded media: %w", err)
+		}
+		finalize()
+		vec, err := ai.DecodeEmbedding(raw)
+		if err != nil || len(vec) == 0 {
 			continue
 		}
-		var meta struct {
-			Embedding []float64 `json:"embedding"`
-		}
-		if err := json.Unmarshal([]byte(*item.Metadata), &meta); err != nil || len(meta.Embedding) == 0 {
-			continue
-		}
-		withEmb = append(withEmb, embeddedItem{item: *item, embedding: meta.Embedding})
+		withEmb = append(withEmb, embeddedItem{item: item, embedding: vec})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("embedded media rows: %w", err)
 	}
 	if len(withEmb) >= maxEmbeddedItems {
 		log.Printf("Near-duplicate scan capped at %d embedded items (library has more; newest items scanned first)", maxEmbeddedItems)
@@ -199,15 +216,16 @@ func clusterHasExactHash(cluster []MediaItem, exactHashes map[string]bool) bool 
 	return false
 }
 
-func cosineSim(a, b []float64) float64 {
+func cosineSim(a, b []float32) float64 {
 	if len(a) != len(b) || len(a) == 0 {
 		return 0
 	}
 	var dot, normA, normB float64
 	for i := range a {
-		dot += a[i] * b[i]
-		normA += a[i] * a[i]
-		normB += b[i] * b[i]
+		x, y := float64(a[i]), float64(b[i])
+		dot += x * y
+		normA += x * x
+		normB += y * y
 	}
 	if normA == 0 || normB == 0 {
 		return 0

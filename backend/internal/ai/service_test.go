@@ -77,6 +77,61 @@ func TestInsertTagsNormalizesDedupesCapsAndCategorizes(t *testing.T) {
 	}
 }
 
+func TestService_RankSimilarUsesPersistedEmbeddingsWithoutRuntime(t *testing.T) {
+	pool, tdb, uid := setupAIDB(t)
+	ctx := context.Background()
+
+	for _, id := range []string{"m2", "m3", "m4"} {
+		if _, err := tdb.Exec(ctx, `INSERT INTO media (id, user_id, title, file_path, mime_type, size, hash, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, 'image/jpeg', 100, $5, 2, 2)`,
+			id, uid, id, id+".jpg", "hash-"+id); err != nil {
+			t.Fatalf("insert media %s: %v", id, err)
+		}
+	}
+	store := func(id string, vec []float32) {
+		t.Helper()
+		if _, err := tdb.Exec(ctx, `INSERT INTO media_embeddings (media_id, user_id, model, dimensions, embedding, updated_at)
+			VALUES ($1, $2, $3, $4, $5, 1)`,
+			id, uid, EmbeddingModel, EmbeddingDimensions, EncodeEmbedding(vec)); err != nil {
+			t.Fatalf("insert embedding %s: %v", id, err)
+		}
+	}
+	e0 := make([]float32, EmbeddingDimensions)
+	e0[0] = 1
+	e1 := make([]float32, EmbeddingDimensions)
+	e1[1] = 1
+	mixed := make([]float32, EmbeddingDimensions)
+	mixed[0], mixed[1] = 0.8, 0.6
+	store("m1", e0)
+	store("m2", e0)
+	store("m3", mixed)
+	store("m4", e1)
+
+	svc := NewService(Config{}, pool, nil, nil)
+	if svc.Available() {
+		t.Fatal("service should report unavailable without runtime assets")
+	}
+	hits, err := svc.RankSimilar(ctx, tdb, uid, "m1", []string{"m1", "m2", "m3", "m4", "missing"})
+	if err != nil {
+		t.Fatalf("RankSimilar: %v", err)
+	}
+	if len(hits) != 3 {
+		t.Fatalf("expected 3 hits, got %d: %+v", len(hits), hits)
+	}
+	if hits[0].ID != "m2" || hits[1].ID != "m3" || hits[2].ID != "m4" {
+		t.Fatalf("unexpected order: %+v", hits)
+	}
+	if hits[0].Score < 0.999 || hits[1].Score < 0.799 || hits[1].Score > 0.801 || hits[2].Score > 0.001 {
+		t.Fatalf("unexpected scores: %+v", hits)
+	}
+
+	// Missing source embedding returns no hits rather than an error.
+	none, err := svc.RankSimilar(ctx, tdb, uid, "missing", []string{"m1", "m2"})
+	if err != nil || len(none) != 0 {
+		t.Fatalf("missing source: hits=%+v err=%v", none, err)
+	}
+}
+
 func TestService_EnqueueImageUpsertsDoneAndStatus(t *testing.T) {
 	pool, tdb, uid := setupAIDB(t)
 	svc := NewService(Config{}, pool, nil, nil)

@@ -18,6 +18,11 @@ type SemanticSearcher interface {
 	RankSemantic(ctx context.Context, tdb *db.TenantDB, userID, query string, candidateIDs []string) ([]ai.ScoredID, error)
 }
 
+// SimilarFinder ranks candidates against one media item's stored embedding.
+type SimilarFinder interface {
+	RankSimilar(ctx context.Context, tdb *db.TenantDB, userID, mediaID string, candidateIDs []string) ([]ai.ScoredID, error)
+}
+
 // AIQueue accepts image jobs for background tagging/embedding.
 type AIQueue interface {
 	EnqueueImage(ctx context.Context, userID, mediaID string) error

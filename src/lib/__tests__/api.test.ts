@@ -12,6 +12,7 @@ import {
   ApiSchemaError,
   validateApiResponse,
   mediaListSchema,
+  similarResponseSchema,
   meResponseSchema,
   folderListSchema,
   userProfileSchema,
@@ -77,6 +78,33 @@ describe("validateApiResponse", () => {
       total: 1,
     });
     expect(ok.total).toBe(1);
+  });
+
+  it("validates similar responses and preserves similarity scores", () => {
+    const ok = validateApiResponse("/api/v1/media/m1/similar", similarResponseSchema, {
+      items: [{
+        id: "2",
+        title: "Related",
+        filePath: "r.jpg",
+        mimeType: "image/jpeg",
+        size: 1,
+        width: null,
+        height: null,
+        hash: "h",
+        similarity: 0.87,
+      }],
+      total: 1,
+    });
+    expect(ok.total).toBe(1);
+    expect(ok.items[0].similarity).toBe(0.87);
+    // Go nil slices encode as null; schemas normalize them to [].
+    expect(validateApiResponse("/api/v1/media/m1/similar", similarResponseSchema, { items: null, total: 0 })).toEqual({
+      items: [],
+      total: 0,
+    });
+    expect(() =>
+      validateApiResponse("/api/v1/media/m1/similar", similarResponseSchema, { items: "nope", total: 0 }),
+    ).toThrow(ApiSchemaError);
   });
 
   it("validates folder lists and rejects malformed items", () => {

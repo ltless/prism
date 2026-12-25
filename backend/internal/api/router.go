@@ -103,6 +103,7 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	mediaG.GET("", mediaHandler.List)
 	mediaG.POST("", mediaHandler.Upload, echomw.BodyLimit("210MB"))
 	mediaG.GET("/:id", mediaHandler.Get)
+	mediaG.GET("/:id/similar", mediaHandler.Similar)
 	mediaG.DELETE("/:id", mediaHandler.Delete)
 	mediaG.PATCH("/:id", mediaHandler.Update)
 	mediaG.PUT("/bulk/move", mediaHandler.BulkMove)

@@ -13,6 +13,8 @@ import { RenameModal } from "./RenameModal";
 import { startCardDrag, getDragSelection } from "../utils/dragGhost";
 import { MediaCardThumb, VideoBadges, CardHoverOverlay } from "./MediaCardOverlays";
 
+const EMPTY_FOLDERS: FolderType[] = [];
+
 function handleDragEnd(e: React.DragEvent) {
   (e.target as HTMLElement).classList.remove("opacity-40");
 }
@@ -70,9 +72,10 @@ export const MediaCard = memo(function MediaCard({
   isCut,
   onSelect,
   onDelete,
-  folders = [],
+  folders = EMPTY_FOLDERS,
   priority = false,
-  hideContextMenu = false
+  hideContextMenu = false,
+  onItemClick,
 }: {
   item: MediaItem;
   isSelected?: boolean;
@@ -82,6 +85,7 @@ export const MediaCard = memo(function MediaCard({
   folders?: FolderType[];
   priority?: boolean;
   hideContextMenu?: boolean;
+  onItemClick?: (e: React.MouseEvent) => void;
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const [isTapped, setIsTapped] = useState(false);
@@ -113,8 +117,12 @@ export const MediaCard = memo(function MediaCard({
 
   const handleClick = (e: React.MouseEvent) => {
     if (onSelect && (e.ctrlKey || e.metaKey || e.shiftKey)) {
-      e.stopPropagation();
+      e.preventDefault();
       onSelect(e.shiftKey, e.ctrlKey || e.metaKey);
+      return;
+    }
+    if (onItemClick) {
+      onItemClick(e);
       return;
     }
     // Toggle overlay on tap for mobile
@@ -155,49 +163,55 @@ export const MediaCard = memo(function MediaCard({
     >
       <div
         className={cn(
-          "group/card relative aspect-[4/5] cursor-pointer overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg/70",
+          "group/card relative aspect-[4/5] overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg/70",
           isSelected && "ring-1 ring-main-text/70"
         )}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        onClick={handleClick}
       >
-        <MediaCardThumb
-          imageUrl={imageUrl}
-          title={item.title}
-          isVideo={!!isVideo}
-          priority={priority}
-          isDeleting={isDeleting}
-          isSelected={!!isSelected}
-          isCut={!!isCut}
-        />
+        <button
+          type="button"
+          onClick={handleClick}
+          aria-label={item.title}
+          className="relative block h-full w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-main-text/50"
+        >
+          <MediaCardThumb
+            imageUrl={imageUrl}
+            title={item.title}
+            isVideo={!!isVideo}
+            priority={priority}
+            isDeleting={isDeleting}
+            isSelected={!!isSelected}
+            isCut={!!isCut}
+          />
 
-        <VideoBadges
-          isVideo={!!isVideo}
-          duration={formattedDuration}
-          transcodeStatus={transcodeStatus}
-        />
+          <VideoBadges
+            isVideo={!!isVideo}
+            duration={formattedDuration}
+            transcodeStatus={transcodeStatus}
+          />
 
-        {isSelected && (
-          <div className="pointer-events-none absolute left-2.5 top-2.5 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-main-text">
-            <Check size={11} weight="bold" className="text-app-bg" />
-          </div>
-        )}
+          {isSelected && (
+            <div className="pointer-events-none absolute left-2.5 top-2.5 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-main-text">
+              <Check size={11} weight="bold" className="text-app-bg" />
+            </div>
+          )}
 
-        {!showOverlay && (isFav || item.isVault) && (
-          <div className="pointer-events-none absolute right-2.5 top-2.5 z-10 flex items-center gap-1">
-            {item.isVault && (
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/55">
-                <Lock size={12} weight="fill" className="text-white/90" />
-              </span>
-            )}
-            {isFav && (
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/55">
-                <Star size={12} weight="fill" className="text-white" />
-              </span>
-            )}
-          </div>
-        )}
+          {!showOverlay && (isFav || item.isVault) && (
+            <div className="pointer-events-none absolute right-2.5 top-2.5 z-10 flex items-center gap-1">
+              {item.isVault && (
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/55">
+                  <Lock size={12} weight="fill" className="text-white/90" />
+                </span>
+              )}
+              {isFav && (
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/55">
+                  <Star size={12} weight="fill" className="text-white" />
+                </span>
+              )}
+            </div>
+          )}
+        </button>
 
         <CardHoverOverlay
           visible={showOverlay}

@@ -16,6 +16,7 @@ import { SettingsTabs } from "./SettingsTabs";
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialTab?: Tab;
 }
 
 const tabs = [
@@ -37,10 +38,10 @@ function useIsDesktop() {
   return isDesktop;
 }
 
-export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
+export function SettingsModal({ isOpen, onClose, initialTab = "general" }: SettingsModalProps) {
   const { session } = useEffectiveSession();
   const { logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<Tab>("general");
+  const [activeTab, setActiveTab] = useState<Tab>(initialTab);
   const {
     isUploading,
     cropModal,
@@ -124,7 +125,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           <button
             type="button"
             onClick={() => logout()}
-            className="glass-chip flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium text-muted-text transition-all duration-500 ease-spring hover:text-main-text cursor-pointer"
+            className="glass-chip flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium text-muted-text transition-colors duration-500 ease-spring hover:text-main-text cursor-pointer"
           >
             <SignOut size={13} weight="light" />
             Sign out

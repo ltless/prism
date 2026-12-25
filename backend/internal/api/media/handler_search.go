@@ -90,6 +90,18 @@ func (h *Handler) CountTagged(c echo.Context) error {
 	return c.JSON(http.StatusOK, res)
 }
 
+func (h *Handler) AIStatus(c echo.Context) error {
+	claims, err := auth.GetClaimsOrErr(c)
+	if err != nil {
+		return err
+	}
+	res, err := h.svc.AIStatus(c.Request().Context(), claims.UserID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+	}
+	return c.JSON(http.StatusOK, res)
+}
+
 func (h *Handler) CountScored(c echo.Context) error {
 	claims, err := auth.GetClaimsOrErr(c)
 	if err != nil {

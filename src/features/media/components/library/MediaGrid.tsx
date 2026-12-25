@@ -6,44 +6,8 @@ import { MediaCard } from "../MediaCard";
 import { MediaItem, Folder } from "../../types";
 import { cn } from "@/core/utils/cn";
 import { THUMB_URL, setDragSelection } from "../../utils/dragGhost";
-
-// 5 photos per row from lg up. Capped there on purpose — no 2xl bump to 6.
-export const MEDIA_GRID_CLASS = "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4";
-// Must mirror MEDIA_GRID_CLASS — the virtualizer slices rows by this count,
-// so a mismatch here stacks rows even though the CSS looks right.
-const COL_QUERIES: [string, number][] = [
- ["(min-width: 1024px)", 5],
- ["(min-width: 768px)", 3],
-];
-export const MEDIA_GRID_GAP = 16;
-
-export function useColumnCount(): number {
-  const [cols, setCols] = useState(2);
-  useEffect(() => {
-    const ac = new AbortController();
-    const mqls = COL_QUERIES.map(([q, n]) => {
-      const m = window.matchMedia(q);
-      return { m, n };
-    });
-    const update = () => {
-      for (const { m, n } of mqls) if (m.matches) return setCols(n);
-      setCols(2);
-    };
-    update();
-    mqls.forEach(({ m }) => m.addEventListener("change", update, { signal: ac.signal }));
-    return () => ac.abort();
-  }, []);
-  return cols;
-}
-
-// Shared by the flat grid and the timeline grid so both virtualizers space
-// rows identically. Mirrors the 4/5 card frame + p-1.5 shell in MediaCard.
-export function getMediaRowHeight(containerWidth: number, cols: number): number {
-  const w = containerWidth || 800;
-  const cellSize = (w - MEDIA_GRID_GAP * (cols - 1)) / cols;
-  const frame = (cellSize - 12) * 1.25 + 12;
-  return frame + MEDIA_GRID_GAP;
-}
+import { MEDIA_GRID_CLASS, getMediaRowHeight } from "./mediaGridLayout";
+import { useColumnCount } from "./useColumnCount";
 
 interface MediaGridProps {
   items: MediaItem[];
@@ -74,26 +38,16 @@ export interface MediaCellProps {
 export const MediaCell = memo(function MediaCell({
   item, isSelected, isCut, folders, priority, onItemClick, onItemSelect, onDelete,
 }: MediaCellProps) {
-  const handleClick = (e: React.MouseEvent) => onItemClick(item, e);
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Enter" || e.key === " ") onItemClick(item, e as unknown as React.MouseEvent);
-  };
   const handleSelect = (shift: boolean, ctrl: boolean) => onItemSelect(item.id, shift, ctrl);
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-      data-media-id={item.id}
-      className="no-press-scale relative"
-    >
+    <div data-media-id={item.id} className="no-press-scale relative">
       <MediaCard
         item={item}
         priority={priority}
         isSelected={isSelected}
         isCut={isCut}
         onSelect={handleSelect}
+        onItemClick={(e) => onItemClick(item, e)}
         onDelete={onDelete}
         folders={folders}
       />
@@ -140,7 +94,6 @@ useEffect(() => {
   // React Compiler skips memoizing this hook — TanStack Virtual returns
   // functions that can't be safely memoized. Intentional: the virtualizer
   // already handles its own instance lifecycle.
-  // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => parentRef.current,

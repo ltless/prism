@@ -110,7 +110,7 @@ export function FolderModal({ onClose }: FolderModalProps) {
           </div>
 
           <div className="space-y-2">
-            <label id="folder-color-group" className="block px-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-text">Label Color</label>
+            <span id="folder-color-group" className="block px-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-text">Label Color</span>
             <div className="glass-soft flex flex-wrap items-center gap-2 rounded-full px-3 py-2" role="group" aria-labelledby="folder-color-group">
               {COLORS.map(color => (
                 <button

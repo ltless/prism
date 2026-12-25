@@ -170,6 +170,42 @@ CREATE TABLE IF NOT EXISTS transcode_queue (
 
 CREATE INDEX IF NOT EXISTS idx_transcode_queue_user_id ON transcode_queue (user_id);
 
+-- AI embeddings: one normalized float32 CLIP vector per media item, stored as
+-- little-endian bytes. Kept in Postgres (no pgvector) and searched exactly in
+-- memory; model/dimensions let a future model swap coexist/backfill.
+CREATE TABLE IF NOT EXISTS media_embeddings (
+    media_id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    dimensions INTEGER NOT NULL,
+    embedding BYTEA NOT NULL,
+    updated_at BIGINT DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_embeddings_user_id ON media_embeddings (user_id);
+CREATE INDEX IF NOT EXISTS idx_media_embeddings_user_model ON media_embeddings (user_id, model);
+
+-- Persistent AI job queue. kind is open-ended ('image' today; 'video' later).
+-- processing rows are reset to pending on server startup (resumable after a
+-- crash); a unique (media_id, kind) row per item lets re-edits re-enqueue.
+CREATE TABLE IF NOT EXISTS ai_jobs (
+    id BIGSERIAL PRIMARY KEY,
+    media_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'image',
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    created_at BIGINT NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT,
+    started_at BIGINT,
+    finished_at BIGINT,
+    UNIQUE (media_id, kind),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_jobs_user_status ON ai_jobs (user_id, status, id);
+
 -- ===== TENANT-AWARE COMPOSITE FKs (H-04) =====
 -- A plain FK (media.folder_id -> folders.id) allows a child row to reference
 -- a parent owned by a DIFFERENT user. RLS stops cross-tenant reads/writes on
@@ -190,6 +226,8 @@ BEGIN
     ALTER TABLE media DROP CONSTRAINT IF EXISTS media_folder_id_fkey;
     ALTER TABLE media_tags DROP CONSTRAINT IF EXISTS media_tags_media_id_fkey;
     ALTER TABLE transcode_queue DROP CONSTRAINT IF EXISTS transcode_queue_media_id_fkey;
+    ALTER TABLE media_embeddings DROP CONSTRAINT IF EXISTS media_embeddings_media_id_fkey;
+    ALTER TABLE ai_jobs DROP CONSTRAINT IF EXISTS ai_jobs_media_id_fkey;
 
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'folders_parent_user_fkey' AND conrelid = 'folders'::regclass) THEN
         ALTER TABLE folders ADD CONSTRAINT folders_parent_user_fkey
@@ -205,6 +243,14 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'transcode_queue_media_user_fkey' AND conrelid = 'transcode_queue'::regclass) THEN
         ALTER TABLE transcode_queue ADD CONSTRAINT transcode_queue_media_user_fkey
+            FOREIGN KEY (media_id, user_id) REFERENCES media(id, user_id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'media_embeddings_media_user_fkey' AND conrelid = 'media_embeddings'::regclass) THEN
+        ALTER TABLE media_embeddings ADD CONSTRAINT media_embeddings_media_user_fkey
+            FOREIGN KEY (media_id, user_id) REFERENCES media(id, user_id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_jobs_media_user_fkey' AND conrelid = 'ai_jobs'::regclass) THEN
+        ALTER TABLE ai_jobs ADD CONSTRAINT ai_jobs_media_user_fkey
             FOREIGN KEY (media_id, user_id) REFERENCES media(id, user_id) ON DELETE CASCADE;
     END IF;
 END $$;
@@ -250,6 +296,20 @@ ALTER TABLE transcode_queue ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transcode_queue FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS transcode_queue_tenant_isolation ON transcode_queue;
 CREATE POLICY transcode_queue_tenant_isolation ON transcode_queue
+    USING (user_id = current_setting('app.current_user_id', true))
+    WITH CHECK (user_id = current_setting('app.current_user_id', true));
+
+ALTER TABLE media_embeddings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE media_embeddings FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS media_embeddings_tenant_isolation ON media_embeddings;
+CREATE POLICY media_embeddings_tenant_isolation ON media_embeddings
+    USING (user_id = current_setting('app.current_user_id', true))
+    WITH CHECK (user_id = current_setting('app.current_user_id', true));
+
+ALTER TABLE ai_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_jobs FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ai_jobs_tenant_isolation ON ai_jobs;
+CREATE POLICY ai_jobs_tenant_isolation ON ai_jobs
     USING (user_id = current_setting('app.current_user_id', true))
     WITH CHECK (user_id = current_setting('app.current_user_id', true));
 

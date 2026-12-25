@@ -29,6 +29,12 @@ export interface MediaMetadata {
   updatedAt?: string;
 }
 
+export interface MediaTag {
+  tag: string;
+  score: number;
+  category: string;
+}
+
 export interface MediaItem {
   id: string;
   title: string;
@@ -48,6 +54,7 @@ export interface MediaItem {
   metadata?: MediaMetadata;
   duration?: number | null;
   transcodeStatus?: string | null;
+  tags?: MediaTag[];
 }
 
 export interface SmartFolderFilter {

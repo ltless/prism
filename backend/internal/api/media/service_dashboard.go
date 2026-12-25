@@ -129,7 +129,7 @@ func (s *Service) GetDashboard(ctx context.Context, userID string, params Dashbo
 	if timelineSort {
 		orderBy = timelineEffectiveMsSQL + " DESC NULLS LAST, id DESC"
 	}
-	items, total, err := s.queryDedupedMedia(ctx, tdb, where, args, params.Limit, offset, orderBy)
+	items, total, err := s.queryDedupedMedia(ctx, tdb, userID, where, args, params.Limit, offset, orderBy)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +152,7 @@ const dashboardSelectCols = `id, title, file_path, mime_type, size, width, heigh
 
 // queryDedupedMedia returns one row per hash — the earliest upload — for the
 // dashboard view, ordered by orderBy on the deduped set.
-func (s *Service) queryDedupedMedia(ctx context.Context, tdb *db.TenantDB, where []string, args []interface{}, limit, offset int, orderBy string) ([]MediaItem, int, error) {
+func (s *Service) queryDedupedMedia(ctx context.Context, tdb *db.TenantDB, userID string, where []string, args []interface{}, limit, offset int, orderBy string) ([]MediaItem, int, error) {
 	whereClause := strings.Join(where, " AND ")
 
 	var total int
@@ -169,7 +169,7 @@ func (s *Service) queryDedupedMedia(ctx context.Context, tdb *db.TenantDB, where
 	) AS deduped ORDER BY %s LIMIT %d OFFSET %d`,
 		dashboardSelectCols, dashboardSelectCols, whereClause, orderBy, limit, offset)
 
-	items, err := scanMediaRows(ctx, tdb, q, args)
+	items, err := scanMediaRows(ctx, tdb, userID, q, args)
 	return items, total, err
 }
 

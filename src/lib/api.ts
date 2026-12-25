@@ -97,7 +97,7 @@ export async function goFetchWithSetCookie<T = unknown>(
     cache: "no-store",
   });
 
-  if (!res.ok) await raiseGoError(res);
+  if (!res.ok) return raiseGoError(res);
 
   const data: unknown = await res.json();
   return {
@@ -120,7 +120,7 @@ export async function goFetchUpload<T = unknown>(
     cache: "no-store",
   });
 
-  if (!res.ok) await raiseGoError(res);
+  if (!res.ok) return raiseGoError(res);
 
   const data: unknown = await res.json();
   return schema ? validateApiResponse(path, schema, data) : (data as T);

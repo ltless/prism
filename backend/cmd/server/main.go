@@ -46,7 +46,8 @@ func main() {
 		log.Fatalf("invalid encryption master key: %v", err)
 	}
 
-	e := api.New(global, tenantPool, jwt, cfg, masterKey)
+	e, closeAI := api.New(global, tenantPool, jwt, cfg, masterKey)
+	defer closeAI()
 	startOrphanSweep(global.DB, tenantPool, mw.NewStorage(cfg.StoragePath, masterKey))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

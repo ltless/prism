@@ -44,10 +44,10 @@ func (s *Service) List(ctx context.Context, userID string, folderID *string, fav
 		query := fmt.Sprintf(`SELECT %s, COUNT(*) OVER() AS %s FROM media WHERE id IN (
 			SELECT MIN(id) FROM media WHERE %s GROUP BY hash
 		) ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d`, mediaSelectCols, totalCol, whereClause, limit, offset)
-		items, total, err = scanMediaPageWithTotal(ctx, tdb, query, totalCol, f.args)
+		items, total, err = scanMediaPageWithTotal(ctx, tdb, userID, query, totalCol, f.args)
 	} else {
 		query := fmt.Sprintf(`SELECT %s, COUNT(*) OVER() AS %s FROM media WHERE %s ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d`, mediaSelectCols, totalCol, whereClause, limit, offset)
-		items, total, err = scanMediaPageWithTotal(ctx, tdb, query, totalCol, f.args)
+		items, total, err = scanMediaPageWithTotal(ctx, tdb, userID, query, totalCol, f.args)
 	}
 	if err != nil {
 		return nil, err
@@ -74,6 +74,11 @@ func (s *Service) Get(ctx context.Context, userID, id string) (*MediaItem, error
 	if err != nil {
 		return nil, fmt.Errorf("get media: %w", err)
 	}
+	one := []MediaItem{*item}
+	if err := attachTags(ctx, tdb, userID, one); err != nil {
+		return nil, err
+	}
+	*item = one[0]
 
 	return item, nil
 }

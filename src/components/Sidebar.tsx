@@ -28,8 +28,9 @@ const toolItems = [
 
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 const ease = `width ${SIDEBAR_TRANSITION_MS}ms ${EASE} ${SIDEBAR_LABEL_MS}ms`;
+const EMPTY_FOLDERS: FolderType[] = [];
 
-export function Sidebar({ folders = [] }: { folders?: FolderType[] }) {
+export function Sidebar({ folders = EMPTY_FOLDERS }: { folders?: FolderType[] }) {
   const { isCollapsed, toggleCollapsed } = useSidebar();
   const isExpanded = !isCollapsed;
 

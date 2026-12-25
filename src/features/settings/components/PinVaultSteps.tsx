@@ -4,7 +4,7 @@ import { Spinner } from "@phosphor-icons/react";
 import { PinInput } from "./PinInput";
 
 const ghostBtn =
-  "glass-chip h-10 flex-1 rounded-full px-3 text-[12px] font-medium text-muted-text transition-all duration-500 ease-spring hover:bg-main-text/[0.06] hover:text-main-text cursor-pointer";
+  "glass-chip h-10 flex-1 rounded-full px-3 text-[12px] font-medium text-muted-text transition-colors duration-500 ease-spring hover:bg-main-text/[0.06] hover:text-main-text cursor-pointer";
 
 function ActionButton(props: {
   loading: boolean;
@@ -21,7 +21,7 @@ function ActionButton(props: {
       disabled={disabled}
       className={danger
         ? "h-10 flex-1 cursor-pointer rounded-full bg-main-text px-3 text-[12px] font-medium text-app-bg transition-opacity duration-500 ease-spring hover:opacity-90 disabled:opacity-40"
-        : "h-10 flex-1 cursor-pointer rounded-full bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-all duration-500 ease-spring hover:opacity-90 disabled:opacity-40"}
+        : "h-10 flex-1 cursor-pointer rounded-full bg-primary px-3 text-[12px] font-medium text-primary-foreground transition-colors duration-500 ease-spring hover:opacity-90 disabled:opacity-40"}
     >
       {loading ? <Spinner size={12} weight="light" className="mx-auto animate-spin" /> : label}
     </button>

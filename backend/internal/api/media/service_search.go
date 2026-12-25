@@ -3,7 +3,21 @@ package media
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
+
+	"github.com/ltless/prism/internal/ai"
+	"github.com/ltless/prism/internal/db"
+)
+
+// Semantic ranking limits. Quantized CLIP ViT-B/32 images share a common
+// direction, so raw cosines sit in a narrow band (unrelated ~0.18-0.22, clear
+// matches ~0.24-0.28). An absolute floor keeps noise out, while cutting off
+// relative to the best hit keeps long libraries relevant; the cap bounds payloads.
+const (
+	semanticMinScore   = 0.22
+	semanticTopMargin  = 0.03
+	semanticMaxResults = 100
 )
 
 // listFilters captures the WHERE clauses and bind args for List. It is a
@@ -81,16 +95,19 @@ func buildSearchWhere(userID string, params SearchParams) listFilters {
 	argIdx := 2
 
 	// Text search. Name matches the title; describe also matches AI tags
-	// stored in metadata (the Drizzle behaviour).
+	// stored in metadata and media_tags (keyword fallback when semantic
+	// search is unavailable).
 	if params.Query != "" {
 		escaped := strings.ReplaceAll(params.Query, "%", "\\%")
 		escaped = strings.ReplaceAll(escaped, "_", "\\_")
 		qLike := "%" + strings.ToLower(escaped) + "%"
-		clause := "LOWER(title) ILIKE $%[1]d ESCAPE '\\'"
+		clause := fmt.Sprintf(`LOWER(title) ILIKE $%d ESCAPE '\'`, argIdx)
 		if !params.NameOnly {
-			clause = "(" + clause + " OR (metadata IS NOT NULL AND LOWER(metadata::text) LIKE $%[1]d ESCAPE '\\'))"
+			clause = fmt.Sprintf(`(LOWER(title) ILIKE $%[1]d ESCAPE '\'
+				OR (metadata IS NOT NULL AND LOWER(metadata::text) LIKE $%[1]d ESCAPE '\')
+				OR EXISTS (SELECT 1 FROM media_tags mt WHERE mt.media_id = media.id AND mt.user_id = $1 AND LOWER(mt.tag) LIKE $%[1]d ESCAPE '\'))`, argIdx)
 		}
-		f.where = append(f.where, fmt.Sprintf(clause, argIdx))
+		f.where = append(f.where, clause)
 		f.args = append(f.args, qLike)
 		argIdx++
 	}
@@ -176,6 +193,19 @@ func (s *Service) Search(ctx context.Context, userID string, params SearchParams
 	}
 	defer tdb.Close()
 
+	// Clamp pagination the same way List does — Search without LIMIT returns
+	// the whole library in one payload.
+	if params.Limit <= 0 || params.Limit > 200 {
+		params.Limit = 100
+	}
+	if params.Page < 1 {
+		params.Page = 1
+	}
+
+	if resp, ok := s.searchSemantic(ctx, tdb, userID, params); ok {
+		return resp, nil
+	}
+
 	f := buildSearchWhere(userID, params)
 	appendSearchDedup(&f, params)
 	whereClause := strings.Join(f.where, " AND ")
@@ -186,22 +216,131 @@ func (s *Service) Search(ctx context.Context, userID string, params SearchParams
 		return nil, fmt.Errorf("count search: %w", err)
 	}
 
-	// Clamp pagination the same way List does — Search without LIMIT returns
-	// the whole library in one payload.
-	if params.Limit <= 0 || params.Limit > 200 {
-		params.Limit = 100
-	}
-	if params.Page < 1 {
-		params.Page = 1
-	}
-
 	query := fmt.Sprintf(`SELECT %s
 		FROM media WHERE %s ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d`,
 		mediaSelectCols, whereClause, params.Limit, (params.Page-1)*params.Limit)
 
-	items, err := scanMediaRows(ctx, tdb, query, f.args)
+	items, err := scanMediaRows(ctx, tdb, userID, query, f.args)
 	if err != nil {
 		return nil, fmt.Errorf("query search: %w", err)
 	}
 	return &ListResponse{Items: items, Total: total}, nil
+}
+
+// searchSemantic handles describe-mode queries with CLIP embeddings. It
+// returns ok=false when AI is unavailable, there are no embeddings, or no
+// candidate clears the similarity threshold, so Search falls back to keyword
+// matching.
+func (s *Service) searchSemantic(ctx context.Context, tdb *db.TenantDB, userID string, params SearchParams) (*ListResponse, bool) {
+	if s.semantic == nil || !s.semantic.Available() || params.NameOnly || strings.TrimSpace(params.Query) == "" {
+		return nil, false
+	}
+
+	// Structural filters only (folder/date/mime/tags/vault/trash/dedup).
+	structParams := params
+	structParams.Query = ""
+	f := buildSearchWhere(userID, structParams)
+	appendSearchDedup(&f, structParams)
+	rows, err := tdb.Query(ctx,
+		fmt.Sprintf("SELECT id FROM media WHERE %s", strings.Join(f.where, " AND ")), f.args...)
+	if err != nil {
+		log.Printf("semantic candidate query: %v", err)
+		return nil, false
+	}
+	var candidateIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			log.Printf("semantic candidate scan: %v", err)
+			return nil, false
+		}
+		candidateIDs = append(candidateIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		log.Printf("semantic candidate rows: %v", err)
+		return nil, false
+	}
+	rows.Close()
+	if len(candidateIDs) == 0 {
+		return &ListResponse{Items: []MediaItem{}, Total: 0}, true
+	}
+
+	hits, err := s.semantic.RankSemantic(ctx, tdb, userID, params.Query, candidateIDs)
+	if err != nil {
+		log.Printf("semantic search failed, using keyword fallback: %v", err)
+		return nil, false
+	}
+	if len(hits) == 0 {
+		return nil, false
+	}
+
+	cutoff := hits[0].Score - semanticTopMargin
+	if cutoff < semanticMinScore {
+		cutoff = semanticMinScore
+	}
+	filtered := make([]ai.ScoredID, 0, len(hits))
+	for _, h := range hits {
+		if h.Score < cutoff {
+			break // hits are sorted descending
+		}
+		filtered = append(filtered, h)
+		if len(filtered) == semanticMaxResults {
+			break
+		}
+	}
+	if len(filtered) == 0 {
+		return nil, false
+	}
+
+	total := len(filtered)
+	start := (params.Page - 1) * params.Limit
+	if start >= total {
+		return &ListResponse{Items: []MediaItem{}, Total: total}, true
+	}
+	end := start + params.Limit
+	if end > total {
+		end = total
+	}
+	pageIDs := make([]string, 0, end-start)
+	for _, h := range filtered[start:end] {
+		pageIDs = append(pageIDs, h.ID)
+	}
+	items, err := fetchMediaByIDsOrdered(ctx, tdb, userID, pageIDs)
+	if err != nil {
+		log.Printf("semantic result fetch failed, using keyword fallback: %v", err)
+		return nil, false
+	}
+	return &ListResponse{Items: items, Total: total}, true
+}
+
+func fetchMediaByIDsOrdered(ctx context.Context, tdb *db.TenantDB, userID string, ids []string) ([]MediaItem, error) {
+	if len(ids) == 0 {
+		return []MediaItem{}, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]interface{}, 0, len(ids)+1)
+	args = append(args, userID)
+	for i, id := range ids {
+		placeholders[i] = fmt.Sprintf("$%d", i+2)
+		args = append(args, id)
+	}
+	q := fmt.Sprintf(`SELECT %s FROM media WHERE user_id = $1 AND id IN (%s)`,
+		mediaSelectCols, strings.Join(placeholders, ","))
+	items, err := scanMediaRows(ctx, tdb, userID, q, args)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]MediaItem, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	ordered := make([]MediaItem, 0, len(ids))
+	for _, id := range ids {
+		if it, ok := byID[id]; ok {
+			ordered = append(ordered, it)
+		}
+	}
+	return ordered, nil
 }

@@ -135,8 +135,8 @@ export function CardHoverOverlay({
   return (
     <div
       className={cn(
-        "absolute inset-0 flex items-end bg-linear-to-t from-black/80 via-black/15 to-transparent p-3 transition-opacity duration-150",
-        visible ? "opacity-100" : "pointer-events-none opacity-0"
+        "pointer-events-none absolute inset-0 flex items-end bg-linear-to-t from-black/80 via-black/15 to-transparent p-3 transition-opacity duration-150",
+        visible ? "opacity-100" : "opacity-0"
       )}
     >
           <div className="flex w-full flex-col gap-1">
@@ -148,7 +148,7 @@ export function CardHoverOverlay({
                   onClick={onDelete}
                   disabled={isDeleting}
                   type="button"
-                  className="p-1 text-white/40 hover:text-white"
+                  className="pointer-events-auto p-1 text-white/40 hover:text-white"
                   title="Move to Trash"
                 >
                   <Trash size={12} weight="light" />
@@ -156,7 +156,7 @@ export function CardHoverOverlay({
                 <button
                   onClick={onToggleFavorite}
                   type="button"
-                  className={cn("p-1", isFav ? "text-white" : "text-white/40 hover:text-white")}
+                  className={cn("pointer-events-auto p-1", isFav ? "text-white" : "text-white/40 hover:text-white")}
                   title={isFav ? "Remove from Favorites" : "Add to Favorites"}
                 >
                   <Star size={12} weight={isFav ? "fill" : "light"} />

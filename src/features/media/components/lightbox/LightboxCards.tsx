@@ -1,8 +1,8 @@
 "use client";
 
 import type { ElementType } from "react";
-import { Calendar, FilmStrip, Heart, Lock, MapPin, Trash } from "@phosphor-icons/react";
-import type { MediaItem, MediaMetadata } from "../../types";
+import { Calendar, FilmStrip, Heart, Lock, MapPin, Tag, Trash } from "@phosphor-icons/react";
+import type { MediaItem, MediaMetadata, MediaTag } from "../../types";
 import { LightboxSheet, SheetField } from "./LightboxSheet";
 import { formatDuration } from "@/core/utils/format";
 import { formatDate, transcodeLabel } from "./LightboxFormat";
@@ -56,6 +56,26 @@ export function LocationCard({ metadata }: { metadata: MediaMetadata }) {
       >
         {metadata.lat.toFixed(4)}, {metadata.lng.toFixed(4)}
       </a>
+    </LightboxSheet>
+  );
+}
+
+export function AITagsCard({ tags }: { tags?: MediaTag[] }) {
+  if (!tags || tags.length === 0) return null;
+  return (
+    <LightboxSheet icon={Tag} title="AI Tags">
+      <div className="flex flex-wrap gap-1.5" aria-label="AI tags">
+        {tags.map(t => (
+          <span
+            key={t.tag}
+            title={`${Math.round(t.score * 100)}% confidence`}
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/6 px-2.5 py-1 text-[11px] font-medium text-white/78 ring-1 ring-white/10"
+          >
+            {t.tag}
+            <span className="font-mono text-[10px] text-white/35">{Math.round(t.score * 100)}</span>
+          </span>
+        ))}
+      </div>
     </LightboxSheet>
   );
 }

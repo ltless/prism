@@ -1,6 +1,7 @@
 package media
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -111,6 +112,7 @@ func (h *Handler) saveEditorOverwrite(c echo.Context, claims *auth.Claims, up *e
 		h.storage.DeleteFile(claims.UserID, item.FilePath)
 	}
 
+	h.svc.EnqueueAI(context.Background(), claims.UserID, item.ID)
 	h.regenerateThumbnail(claims.UserID, newFilePath)
 
 	return c.JSON(http.StatusOK, map[string]interface{}{
@@ -161,6 +163,7 @@ func (h *Handler) saveEditorAsCopy(c echo.Context, claims *auth.Claims, up *edit
 		return echo.NewHTTPError(http.StatusInternalServerError, "create failed")
 	}
 
+	h.svc.EnqueueAI(context.Background(), claims.UserID, newItem.ID)
 	h.regenerateThumbnail(claims.UserID, up.filename)
 
 	return c.JSON(http.StatusOK, map[string]interface{}{

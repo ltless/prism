@@ -7,6 +7,7 @@ import (
 	"github.com/labstack/echo/v4"
 	echomw "github.com/labstack/echo/v4/middleware"
 
+	aiSvcPkg "github.com/ltless/prism/internal/ai"
 	configH "github.com/ltless/prism/internal/api/config"
 	folderH "github.com/ltless/prism/internal/api/folders"
 	mediaH "github.com/ltless/prism/internal/api/media"
@@ -22,7 +23,7 @@ import (
 	"github.com/ltless/prism/internal/vault"
 )
 
-func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, cfg *config.Config, masterKey *mediaS.MasterKey) *echo.Echo {
+func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, cfg *config.Config, masterKey *mediaS.MasterKey) (*echo.Echo, func()) {
 	e := echo.New()
 
 	// Only trust X-Forwarded-For when explicitly behind a known proxy.
@@ -51,6 +52,7 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/duplicates")
 	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/count/tagged")
 	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/count/scored")
+	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/ai/status")
 	rl.SkipMethodPath(http.MethodPost, "/api/v1/media/batch/transcode-status")
 	rl.SkipPath("/api/v1/media/files/*")
 
@@ -63,6 +65,10 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	mediaStorage := mediaS.NewStorage(cfg.StoragePath, masterKey)
 	mediaSvc := mediaH.NewService(tenantPool, configH.NewService(global))
 	mediaSvc.SetGlobalDB(global)
+	aiSvc := aiSvcPkg.NewService(aiSvcPkg.DefaultConfig(), tenantPool, global.DB, mediaStorage)
+	aiSvc.Start()
+	mediaSvc.SetSemanticSearcher(aiSvc)
+	mediaSvc.SetAIQueue(aiSvc)
 	mediaHandler := mediaH.NewHandler(mediaSvc, mediaStorage, cfg.NukeToken, vaultMgr, auditRec, cfg.MediaProcessingConcurrency)
 
 	folderSvc := folderH.NewService(tenantPool)
@@ -117,6 +123,7 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	mediaG.POST("/auto-cleanup", mediaHandler.AutoCleanup)
 	mediaG.GET("/count/tagged", mediaHandler.CountTagged)
 	mediaG.GET("/count/scored", mediaHandler.CountScored)
+	mediaG.GET("/ai/status", mediaHandler.AIStatus)
 
 	foldersG := protected.Group("/folders")
 	foldersG.GET("", folderHandler.List)
@@ -157,5 +164,5 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	e.Server.RegisterOnShutdown(rl.Close)
 	e.Server.RegisterOnShutdown(authRL.Close)
 
-	return e
+	return e, aiSvc.Close
 }

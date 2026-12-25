@@ -33,11 +33,14 @@ export function useMediaSelection(
 
   // Stable handler: identity only changes when the underlying items change, so
   // the grid's cell memoization actually holds across selection toggles.
+  // The updater stays pure (it reads the anchor and displayedItems, both stable
+  // for the duration of this call) and the anchor write happens afterwards.
   const toggleSelect = useCallback((id: string, isShift: boolean, isCtrl: boolean) => {
+    const anchorId = lastSelectedIdRef.current;
     setSelectedIds(prev => {
       const next = new Set(prev);
-      if (isShift && lastSelectedIdRef.current) {
-        const start = displayedItems.findIndex(i => i.id === lastSelectedIdRef.current);
+      if (isShift && anchorId) {
+        const start = displayedItems.findIndex(i => i.id === anchorId);
         const end = displayedItems.findIndex(i => i.id === id);
         if (start !== -1 && end !== -1) {
           displayedItems.slice(Math.min(start, end), Math.max(start, end) + 1).forEach(i => next.add(i.id));
@@ -49,12 +52,9 @@ export function useMediaSelection(
         next.clear();
         next.add(id);
       }
-      // Written inside the updater: React runs it lazily after the handler
-      // returns, so a write after setSelectedIds would already overwrite the
-      // anchor the shift branch above reads, collapsing the range to one item.
-      lastSelectedIdRef.current = id;
       return next;
     });
+    lastSelectedIdRef.current = id;
   }, [displayedItems]);
 
   const handleBulkTrash = useCallback(async () => {

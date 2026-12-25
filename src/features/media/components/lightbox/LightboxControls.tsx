@@ -3,7 +3,8 @@
 import { m, AnimatePresence } from "motion/react";
 import { X, Download, CaretLeft, CaretRight, Info, Play, Pause, PencilSimple } from "@phosphor-icons/react";
 import { cn } from "@/core/utils/cn";
-import { ChromeIsland, IslandButton, CHROME_EASE } from "./LightboxChrome";
+import { ChromeIsland, IslandButton } from "./LightboxChrome";
+import { CHROME_EASE } from "./chromeEase";
 
 const SPRING = { duration: 0.55, ease: [0.32, 0.72, 0, 1] as const };
 

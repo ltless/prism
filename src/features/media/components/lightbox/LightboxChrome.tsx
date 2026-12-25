@@ -2,8 +2,7 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cn } from "@/core/utils/cn";
-
-const EASE = "cubic-bezier(0.32,0.72,0,1)";
+import { CHROME_EASE as EASE } from "./chromeEase";
 
 /** Floating dark glass island over the full-bleed lightbox stage. */
 export function ChromeIsland({
@@ -50,5 +49,3 @@ export function IslandButton({
     </button>
   );
 }
-
-export const CHROME_EASE = EASE;

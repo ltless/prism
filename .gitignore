@@ -25,11 +25,17 @@ package-lock.json
 # AI agent skill configs (local tooling)
 /.agents/
 /.claude/
+/.codex/
 /.grok/
 /.hermes/
 /.kiro/
+/.opencode/
 /skills-lock.json
 /CLAUDE.md
 /GEMINI.md
 /.cursor/
 /.windsurf/
+
+# Bundled AI runtime + models (large local assets, not checked in)
+/models/
+/runtime/ai/

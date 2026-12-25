@@ -61,10 +61,11 @@ function UsageSummary({ data, hasLimit, percentage }: { data: StorageData | null
         <>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-bg">
             <m.div
-              initial={{ width: 0 }}
-              animate={{ width: `${Math.max(1.5, percentage)}%` }}
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: Math.max(0.015, percentage / 100) }}
               transition={{ duration: 0.9, ease: [0.32, 0.72, 0, 1] }}
-              className={cn("h-full rounded-full bg-gradient-to-r", barColor(percentage))}
+              style={{ transformOrigin: "left" }}
+              className={cn("h-full w-full rounded-full bg-gradient-to-r", barColor(percentage))}
             />
           </div>
           <p className="text-[11px] tabular-nums tracking-wide text-muted-text">

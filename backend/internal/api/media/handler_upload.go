@@ -222,6 +222,10 @@ func (h *Handler) Upload(c echo.Context) error {
 	metrics.Default.Inc("prism_uploads_total")
 	metrics.Default.Add("prism_upload_bytes_total", up.size)
 
+	if !isVideo {
+		h.svc.EnqueueAI(context.Background(), claims.UserID, item.ID)
+	}
+
 	ts := "async"
 	if isVideo {
 		ts = "pending"

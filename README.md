@@ -14,6 +14,7 @@ two processes. one database. Next.js renders pixels and holds opinions. Go owns 
 - PostgreSQL as single source of truth, every query `WHERE user_id = $1`.
 - folders, search + filters, trash with restore, storage quotas enforced on upload.
 - vault: PIN-protected server-side, 5 wrong tries → 15-min shared lockout. bcrypt, never client-side.
+- AI auto-tagging + semantic search: server-side ONNX Runtime (DirectML on Windows, CPU fallback elsewhere) runs RAM++ multi-label tagging and CLIP ViT-B/32 embeddings after upload, lazily unloading when idle. Tags power smart folders; Describe search ranks photos by meaning. Models/runtime are local assets under `models/` and `runtime/ai/` (not checked in); without them AI stays off and search falls back to keywords.
 - editor at `/editor`: crop/adjust/color grade + history, engine in a web worker.
 - duplicate detection via SHA-256, EXIF + palette (sanitized for the DB), video via ffmpeg (optional, like pants).
 - thumbnails are generated after the upload responds: webp decodes in Go, heic/heif and video go through ffmpeg. the grid retries a 404 for a few seconds instead of parking a blank tile forever.

@@ -1,4 +1,4 @@
-import { MEDIA_GRID_CLASS } from "./MediaGrid";
+import { MEDIA_GRID_CLASS } from "./mediaGridLayout";
 
 export function MediaGridSkeleton() {
   return (

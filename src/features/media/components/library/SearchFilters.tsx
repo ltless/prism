@@ -26,10 +26,22 @@ export function SearchModeToggle({ mode }: { mode: "name" | "describe" }) {
 
   return (
     <div role="group" aria-label="Search mode" className="glass-soft inline-flex items-center gap-0.5 rounded-full p-1">
-      <button type="button" aria-pressed={mode === "name"} onClick={() => setMode("name")} className={tab(mode === "name")}>
+      <button
+        type="button"
+        aria-pressed={mode === "name"}
+        title="Match file titles only"
+        onClick={() => setMode("name")}
+        className={tab(mode === "name")}
+      >
         By name
       </button>
-      <button type="button" aria-pressed={mode === "describe"} onClick={() => setMode("describe")} className={tab(mode === "describe")}>
+      <button
+        type="button"
+        aria-pressed={mode === "describe"}
+        title="Search by meaning using AI"
+        onClick={() => setMode("describe")}
+        className={tab(mode === "describe")}
+      >
         Describe
       </button>
     </div>

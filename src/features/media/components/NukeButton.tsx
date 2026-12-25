@@ -60,10 +60,11 @@ export function NukeButton({ disabled }: { disabled: boolean }) {
             <p className="mt-1 text-[12px] leading-relaxed text-muted-text">
               Deletes every photo and video in your library. This cannot be undone.
             </p>
-            <label className="mt-3 block text-[12px] text-muted-text">
+            <label htmlFor="nuke-confirm-input" className="mt-3 block text-[12px] text-muted-text">
               Type <span className="font-mono text-main-text">{username || "your username"}</span> to confirm
             </label>
             <input
+              id="nuke-confirm-input"
               type="text"
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}

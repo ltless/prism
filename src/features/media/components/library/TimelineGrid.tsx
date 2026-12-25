@@ -14,12 +14,9 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { MediaItem, Folder } from "../../types";
 import { cn } from "@/core/utils/cn";
 import { THUMB_URL, setDragSelection } from "../../utils/dragGhost";
-import {
-  MEDIA_GRID_CLASS,
-  MediaCell,
-  getMediaRowHeight,
-  useColumnCount,
-} from "./MediaGrid";
+import { MediaCell } from "./MediaGrid";
+import { MEDIA_GRID_CLASS, getMediaRowHeight } from "./mediaGridLayout";
+import { useColumnCount } from "./useColumnCount";
 import {
   TIMELINE_MONTH_NAMES,
   TIMELINE_NAV_HEIGHT,
@@ -232,7 +229,7 @@ export const TimelineGrid = memo(
         typeof window !== "undefined" &&
         typeof window.matchMedia === "function" &&
         window.matchMedia("(min-width: 768px)").matches;
-      return TIMELINE_NAV_HEIGHT + (desktop ? 20 : 74);
+      return TIMELINE_NAV_HEIGHT + (desktop ? 74 : 54);
     }, [navRef, parentRef]);
 
     const scrollToGroup = useCallback(

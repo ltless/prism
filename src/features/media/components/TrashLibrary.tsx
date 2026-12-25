@@ -10,7 +10,7 @@ import { deleteMediaAction } from "../services/mediaCrud";
 import { useRouter } from "next/navigation";
 import { cn } from "@/core/utils/cn";
 import { downloadUrl } from "@/core/utils/download";
-import { MEDIA_GRID_CLASS } from "./library/MediaGrid";
+import { MEDIA_GRID_CLASS } from "./library/mediaGridLayout";
 import { ContextMenu } from "./ContextMenu";
 import { MediaItem, Folder } from "../types";
 import { toast } from "sonner";

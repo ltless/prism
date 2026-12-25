@@ -1,8 +1,9 @@
 module github.com/ltless/prism
 
-go 1.26.0
+go 1.27.2
 
 require (
+	github.com/ebitengine/purego v0.11.3
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0

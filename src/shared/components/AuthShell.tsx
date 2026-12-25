@@ -88,7 +88,7 @@ export function AuthField({
         id={id}
         required
         aria-required="true"
-        className="glass-input h-11 w-full rounded-full px-5 text-[14px] tracking-tight text-main-text outline-none transition-all duration-500 ease-spring placeholder:text-muted-text/50 focus:ring-2 focus:ring-primary/60"
+        className="glass-input h-11 w-full rounded-full px-5 text-[14px] tracking-tight text-main-text outline-none transition-colors duration-500 ease-spring placeholder:text-muted-text/50 focus:ring-2 focus:ring-primary/60"
         {...props}
       />
     </div>
@@ -106,7 +106,7 @@ export function AuthSubmit({
     <button
       type="submit"
       disabled={loading}
-      className="group mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-[13px] font-medium tracking-tight text-primary-foreground transition-all duration-500 ease-spring hover:opacity-90 disabled:opacity-50 cursor-pointer"
+      className="group mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary text-[13px] font-medium tracking-tight text-primary-foreground transition-colors duration-500 ease-spring hover:opacity-90 disabled:opacity-50 cursor-pointer"
     >
       {loading ? (
         <span aria-hidden className="h-3.5 w-3.5 animate-spin rounded-full border-[1.5px] border-primary-foreground/30 border-t-primary-foreground" />

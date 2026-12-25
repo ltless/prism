@@ -7,7 +7,7 @@ import { ExifSettings } from "./lightbox/ExifSettings";
 import { ColorPalette } from "./lightbox/ColorPalette";
 import { LightboxSheet, SheetField } from "./lightbox/LightboxSheet";
 import { formatBytes } from "@/core/utils/format";
-import { StatusBadgesRow, DatesCard, LocationCard, VideoInfoCard } from "./lightbox/LightboxCards";
+import { StatusBadgesRow, DatesCard, LocationCard, VideoInfoCard, AITagsCard } from "./lightbox/LightboxCards";
 
 interface LightboxInfoProps {
   item: MediaItem;
@@ -57,6 +57,7 @@ export function LightboxInfo({ item, folders }: LightboxInfoProps) {
       <DatesCard item={item} />
       <LocationCard metadata={metadata} />
       <VideoInfoCard item={item} metadata={metadata} />
+      <AITagsCard tags={item.tags} />
       {!isVideo && <ExifSettings metadata={metadata} />}
 
       <LightboxSheet icon={Database} title="File">

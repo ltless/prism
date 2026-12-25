@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/ltless/prism/internal/ai"
 	"github.com/ltless/prism/internal/db"
 	"github.com/ltless/prism/internal/dbtest"
 )
@@ -1153,5 +1155,192 @@ func TestService_IsVaultHash_CacheAndInvalidation(t *testing.T) {
 	got, err = svc.IsVaultHash(ctx, "test-user", "vh1")
 	if err != nil || !got {
 		t.Fatalf("after expiry IsVaultHash = (%v, %v), want (true, nil)", got, err)
+	}
+}
+
+func TestService_ItemTagsAttached(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+
+	item, _, err := svc.Create(ctx, "test-user", "", "tagged.jpg", "Tagged", "image/jpeg", "ht1", 100, nil, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	for i := 0; i < maxListTags+2; i++ {
+		if _, err := tdb.Exec(ctx,
+			"INSERT INTO media_tags (media_id, user_id, tag, score, category) VALUES ($1, $2, $3, $4, $5)",
+			item.ID, "test-user", fmt.Sprintf("tag-%02d", i), float32(i)/10, "general"); err != nil {
+			tdb.Close()
+			t.Fatalf("insert tag %d: %v", i, err)
+		}
+	}
+	tdb.Close()
+
+	got, err := svc.Get(ctx, "test-user", item.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(got.Tags) != maxListTags {
+		t.Fatalf("expected %d tags, got %d", maxListTags, len(got.Tags))
+	}
+	for i := 1; i < len(got.Tags); i++ {
+		if got.Tags[i].Score > got.Tags[i-1].Score {
+			t.Fatalf("tags not sorted by score: %+v", got.Tags)
+		}
+	}
+	if got.Tags[0].Tag != "tag-11" {
+		t.Fatalf("expected highest score tag first, got %q", got.Tags[0].Tag)
+	}
+
+	list, err := svc.List(ctx, "test-user", nil, false, false, false, false, "", 1, 20)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(list.Items) != 1 || len(list.Items[0].Tags) != maxListTags {
+		t.Fatalf("list tags missing: %+v", list.Items)
+	}
+}
+
+type fakeSemantic struct {
+	available bool
+	scores    map[string]float32
+	err       error
+	calls     int
+	query     string
+	cands     map[string]bool
+}
+
+func (f *fakeSemantic) Available() bool { return f.available }
+
+func (f *fakeSemantic) RankSemantic(ctx context.Context, tdb *db.TenantDB, userID, query string, candidateIDs []string) ([]ai.ScoredID, error) {
+	f.calls++
+	f.query = query
+	f.cands = make(map[string]bool, len(candidateIDs))
+	for _, id := range candidateIDs {
+		f.cands[id] = true
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	var hits []ai.ScoredID
+	for _, id := range candidateIDs {
+		if score, ok := f.scores[id]; ok {
+			hits = append(hits, ai.ScoredID{ID: id, Score: score})
+		}
+	}
+	sort.Slice(hits, func(i, j int) bool { return hits[i].Score > hits[j].Score })
+	return hits, nil
+}
+
+func TestService_SearchSemanticRanksCandidatesAndFallsBack(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+
+	a, _, err := svc.Create(ctx, "test-user", "", "a.jpg", "alpha", "image/jpeg", "hs-a", 100, nil, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("Create a: %v", err)
+	}
+	b, _, err := svc.Create(ctx, "test-user", "", "b.jpg", "beta", "image/jpeg", "hs-b", 100, nil, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("Create b: %v", err)
+	}
+	c, _, err := svc.Create(ctx, "test-user", "", "c.jpg", "gamma", "image/jpeg", "hs-c", 100, nil, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("Create c: %v", err)
+	}
+
+	fs := &fakeSemantic{
+		available: true,
+		scores:    map[string]float32{a.ID: 0.30, b.ID: 0.285, c.ID: 0.10},
+	}
+	svc.SetSemanticSearcher(fs)
+
+	resp, err := svc.Search(ctx, "test-user", SearchParams{Query: "a dog"})
+	if err != nil {
+		t.Fatalf("Search semantic: %v", err)
+	}
+	if fs.calls != 1 || fs.query != "a dog" {
+		t.Fatalf("semantic searcher calls=%d query=%q", fs.calls, fs.query)
+	}
+	if resp.Total != 2 || len(resp.Items) != 2 {
+		t.Fatalf("expected 2 semantic hits, got total=%d len=%d", resp.Total, len(resp.Items))
+	}
+	if resp.Items[0].ID != a.ID || resp.Items[1].ID != b.ID {
+		t.Fatalf("unexpected order: %s, %s", resp.Items[0].ID, resp.Items[1].ID)
+	}
+	if fs.cands[c.ID] != true {
+		t.Fatalf("expected item c among candidates")
+	}
+
+	// Name-only mode must skip semantic ranking and use title matching.
+	byName, err := svc.Search(ctx, "test-user", SearchParams{Query: "alpha", NameOnly: true})
+	if err != nil {
+		t.Fatalf("Search name: %v", err)
+	}
+	if fs.calls != 1 {
+		t.Fatalf("semantic searcher called in name-only mode")
+	}
+	if byName.Total != 1 || byName.Items[0].ID != a.ID {
+		t.Fatalf("unexpected name-only result: %+v", byName)
+	}
+
+	// Searcher error falls back to keyword search.
+	fs.err = errors.New("boom")
+	fallback, err := svc.Search(ctx, "test-user", SearchParams{Query: "beta"})
+	if err != nil {
+		t.Fatalf("Search fallback: %v", err)
+	}
+	if fallback.Total != 1 || fallback.Items[0].ID != b.ID {
+		t.Fatalf("expected keyword fallback to find beta, got %+v", fallback)
+	}
+
+	// Hits below the absolute semantic floor fall back to keyword matching.
+	fs.err = nil
+	fs.scores = map[string]float32{a.ID: 0.219, b.ID: 0.21, c.ID: 0.1}
+	floor, err := svc.Search(ctx, "test-user", SearchParams{Query: "alpha"})
+	if err != nil {
+		t.Fatalf("Search floor: %v", err)
+	}
+	if fs.calls != 3 {
+		t.Fatalf("expected semantic attempt before floor fallback, calls=%d", fs.calls)
+	}
+	if floor.Total != 1 || floor.Items[0].ID != a.ID {
+		t.Fatalf("expected keyword fallback to find alpha, got %+v", floor)
+	}
+}
+
+type fakeAIQueue struct {
+	calls int
+	user  string
+	media string
+	err   error
+}
+
+func (f *fakeAIQueue) EnqueueImage(ctx context.Context, userID, mediaID string) error {
+	f.calls++
+	f.user = userID
+	f.media = mediaID
+	return f.err
+}
+
+func TestService_EnqueueAIForwardsAndIgnoresErrors(t *testing.T) {
+	svc := NewService(nil, nil)
+	svc.EnqueueAI(context.Background(), "u1", "m1") // no queue wired: no-op
+	q := &fakeAIQueue{}
+	svc.SetAIQueue(q)
+	svc.EnqueueAI(context.Background(), "u1", "m1")
+	if q.calls != 1 || q.user != "u1" || q.media != "m1" {
+		t.Fatalf("unexpected enqueue: %+v", q)
+	}
+	q.err = errors.New("queue down")
+	svc.EnqueueAI(context.Background(), "u1", "m2") // must not panic or fail caller
+	if q.calls != 2 || q.media != "m2" {
+		t.Fatalf("unexpected second enqueue: %+v", q)
 	}
 }

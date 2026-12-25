@@ -4,28 +4,38 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
+
 	"github.com/ltless/prism/internal/db"
 )
 
+// MediaTag is one AI-generated tag attached to a media item.
+type MediaTag struct {
+	Tag      string  `json:"tag"`
+	Score    float32 `json:"score"`
+	Category string  `json:"category"`
+}
+
 type MediaItem struct {
-	ID              string  `json:"id"`
-	Title           string  `json:"title"`
-	FilePath        string  `json:"filePath"`
-	MimeType        string  `json:"mimeType"`
-	Size            int64   `json:"size"`
-	Width           *int    `json:"width"`
-	Height          *int    `json:"height"`
-	Hash            string  `json:"hash"`
-	FolderID        *string `json:"folderId"`
-	IsFavorite      bool    `json:"isFavorite"`
-	IsTrash         bool    `json:"isTrash"`
-	IsVault         bool    `json:"isVault"`
-	CapturedAt      *int64  `json:"capturedAt"`
-	UpdatedAt       *int64  `json:"updatedAt"`
-	CreatedAt       *int64  `json:"createdAt"`
-	Metadata        *string `json:"metadata"`
-	Duration        *int    `json:"duration"`
-	TranscodeStatus *string `json:"transcodeStatus"`
+	ID              string     `json:"id"`
+	Title           string     `json:"title"`
+	FilePath        string     `json:"filePath"`
+	MimeType        string     `json:"mimeType"`
+	Size            int64      `json:"size"`
+	Width           *int       `json:"width"`
+	Height          *int       `json:"height"`
+	Hash            string     `json:"hash"`
+	FolderID        *string    `json:"folderId"`
+	IsFavorite      bool       `json:"isFavorite"`
+	IsTrash         bool       `json:"isTrash"`
+	IsVault         bool       `json:"isVault"`
+	CapturedAt      *int64     `json:"capturedAt"`
+	UpdatedAt       *int64     `json:"updatedAt"`
+	CreatedAt       *int64     `json:"createdAt"`
+	Metadata        *string    `json:"metadata"`
+	Duration        *int       `json:"duration"`
+	TranscodeStatus *string    `json:"transcodeStatus"`
+	Tags            []MediaTag `json:"tags,omitempty"`
 }
 
 type ListResponse struct {
@@ -41,7 +51,7 @@ const mediaSelectCols = `id, title, file_path, mime_type, size, width, height, h
 
 // scanMediaPageWithTotal runs a paged media SELECT carrying a COUNT(*) OVER()
 // total column and drains it into items + total.
-func scanMediaPageWithTotal(ctx context.Context, tdb *db.TenantDB, query, totalCol string, args []interface{}) ([]MediaItem, int, error) {
+func scanMediaPageWithTotal(ctx context.Context, tdb *db.TenantDB, userID, query, totalCol string, args []interface{}) ([]MediaItem, int, error) {
 	rows, err := tdb.Query(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("query media: %w", err)
@@ -61,10 +71,66 @@ func scanMediaPageWithTotal(ctx context.Context, tdb *db.TenantDB, query, totalC
 	if err := rows.Err(); err != nil {
 		return nil, 0, fmt.Errorf("rows iteration: %w", err)
 	}
+	if err := attachTags(ctx, tdb, userID, items); err != nil {
+		return nil, 0, err
+	}
 	if items == nil {
 		items = []MediaItem{}
 	}
 	return items, total, nil
+}
+
+// maxListTags is how many of an item's highest-confidence tags ride along in
+// list/search/dashboard responses. The full set stays in media_tags.
+const maxListTags = 10
+
+// attachTags batches one query for all items on the page and fills each
+// item's top tags by score.
+func attachTags(ctx context.Context, tdb *db.TenantDB, userID string, items []MediaItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	byID := make(map[string][]int, len(items))
+	for i := range items {
+		byID[items[i].ID] = append(byID[items[i].ID], i)
+	}
+	args := make([]interface{}, 0, len(byID)+2)
+	args = append(args, userID)
+	placeholders := make([]string, 0, len(byID))
+	idx := 2
+	for id := range byID {
+		placeholders = append(placeholders, fmt.Sprintf("$%d", idx))
+		args = append(args, id)
+		idx++
+	}
+	limitIdx := idx
+	args = append(args, maxListTags)
+	q := fmt.Sprintf(`SELECT media_id, tag, score, category FROM (
+		SELECT mt.media_id, mt.tag, mt.score, mt.category,
+			ROW_NUMBER() OVER (PARTITION BY mt.media_id ORDER BY mt.score DESC, mt.tag ASC) AS rn
+		FROM media_tags mt
+		WHERE mt.user_id = $1 AND mt.media_id IN (%s)
+	) ranked WHERE rn <= $%d
+	ORDER BY media_id, rn`, strings.Join(placeholders, ","), limitIdx)
+	rows, err := tdb.Query(ctx, q, args...)
+	if err != nil {
+		return fmt.Errorf("query media tags: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var mediaID string
+		var t MediaTag
+		if err := rows.Scan(&mediaID, &t.Tag, &t.Score, &t.Category); err != nil {
+			return fmt.Errorf("scan media tag: %w", err)
+		}
+		for _, i := range byID[mediaID] {
+			items[i].Tags = append(items[i].Tags, t)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("media tags rows: %w", err)
+	}
+	return nil
 }
 
 type rowScanner interface {
@@ -156,7 +222,7 @@ func scanMediaItemWithTotal(rows *sql.Rows) (*MediaItem, int, error) {
 }
 
 // scanMediaRows runs a media SELECT and scans all rows into MediaItems.
-func scanMediaRows(ctx context.Context, tdb *db.TenantDB, q string, args []interface{}) ([]MediaItem, error) {
+func scanMediaRows(ctx context.Context, tdb *db.TenantDB, userID, q string, args []interface{}) ([]MediaItem, error) {
 	rows, err := tdb.Query(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query media: %w", err)
@@ -173,6 +239,9 @@ func scanMediaRows(ctx context.Context, tdb *db.TenantDB, q string, args []inter
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("rows: %w", err)
+	}
+	if err := attachTags(ctx, tdb, userID, items); err != nil {
+		return nil, err
 	}
 	if items == nil {
 		items = []MediaItem{}

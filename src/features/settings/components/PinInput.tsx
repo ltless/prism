@@ -10,7 +10,7 @@ interface PinInputProps {
 }
 
 const keyCls =
-  "glass-chip h-11 w-11 cursor-pointer select-none rounded-full text-[13px] font-medium tabular-nums text-main-text transition-all duration-500 ease-spring hover:bg-main-text/[0.08] hover:text-main-text";
+  "glass-chip h-11 w-11 cursor-pointer select-none rounded-full text-[13px] font-medium tabular-nums text-main-text transition-colors duration-500 ease-spring hover:bg-main-text/[0.08] hover:text-main-text";
 
 export function PinInput({ value, onChange, maxLength = 6, label, error }: PinInputProps) {
  const digits = value.split("");

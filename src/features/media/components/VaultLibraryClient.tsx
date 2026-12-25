@@ -10,7 +10,7 @@ import { VaultPinProvider } from "../context/VaultPinContext";
 import MediaLibraryClient from "./MediaLibraryClient";
 import type { MediaItem, Folder } from "../types";
 import { toast } from "sonner";
-import Link from "next/link";
+import { SettingsModal } from "@/features/settings/components/SettingsModal";
 
 interface VaultLibraryClientProps {
   initialItems: MediaItem[];
@@ -29,6 +29,7 @@ export default function VaultLibraryClient({
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const idleTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // F1: revokes the server-side unlock token too, so auto-lock is a real
@@ -129,14 +130,20 @@ export default function VaultLibraryClient({
               Your secure vault must be protected by a PIN. Please set a 6-digit Vault PIN in your account security settings first.
             </p>
           </div>
-          <Link
-            href="/dashboard/settings?tab=security"
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
             className="glass-chip flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-[12px] font-medium text-main-text transition-colors ease-out-expo hover:bg-main-text/[0.06]"
           >
             <Gear size={13} weight="light" />
             Configure Vault PIN
-          </Link>
+          </button>
         </div>
+        <SettingsModal
+          isOpen={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          initialTab="security"
+        />
       </div>
     );
   }

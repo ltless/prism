@@ -125,3 +125,20 @@ func (c Config) ModelsAvailable() bool {
 	}
 	return true
 }
+
+// FaceModelsAvailable reports whether the optional YuNet + ArcFace face models
+// are present. Face clustering stays off when only the core models exist.
+func (c Config) FaceModelsAvailable() bool {
+	if c.ModelsDir == "" {
+		return false
+	}
+	for _, rel := range []string{faceDetectorModelRel, faceEmbedderModelRel} {
+		if _, err := os.Stat(filepath.Join(c.ModelsDir, filepath.FromSlash(rel))); err != nil {
+			return false
+		}
+	}
+	if _, err := c.RuntimeLibrary(); err != nil {
+		return false
+	}
+	return true
+}

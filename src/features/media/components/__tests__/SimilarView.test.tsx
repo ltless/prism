@@ -61,16 +61,16 @@ const items = [
 ];
 
 describe("SimilarView", () => {
-  it("prompts to pick a photo when no source id is given", () => {
+  it("prompts to pick a photo or video when no source id is given", () => {
     const { getByText, getByRole } = render(<SimilarView source={null} items={[]} folders={folders} />);
-    expect(getByText("Choose a photo to start")).toBeTruthy();
+    expect(getByText("Choose a photo or video to start")).toBeTruthy();
     const back = getByRole("link", { name: /Back to library/i });
     expect(back.getAttribute("href")).toBe("/dashboard");
   });
 
-  it("explains when the source photo cannot be loaded", () => {
+  it("explains when the source item cannot be loaded", () => {
     const { getByText } = render(<SimilarView source={null} items={[]} folders={folders} notFound />);
-    expect(getByText("Photo not found")).toBeTruthy();
+    expect(getByText("Photo or video not found")).toBeTruthy();
   });
 
   it("renders source details and ranked similar items with scores and folders", () => {
@@ -92,9 +92,9 @@ describe("SimilarView", () => {
     expect(getByAltText("Sunset at sea").getAttribute("src")).toContain("/api/v1/media/files/sunset.jpg?thumb=1");
   });
 
-  it("shows an empty state when the source has no similar photos yet", () => {
+  it("shows an empty state when the source has no similar photos or videos yet", () => {
     const { getByText } = render(<SimilarView source={source} items={[]} folders={folders} />);
-    expect(getByText("No similar photos yet")).toBeTruthy();
+    expect(getByText("No similar photos or videos yet")).toBeTruthy();
   });
 
   it("opens the lightbox on a similar item and closes it", () => {

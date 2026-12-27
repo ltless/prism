@@ -59,6 +59,19 @@ export interface MediaItem {
   similarity?: number;
 }
 
+export interface PersonSummary {
+  id: string;
+  name: string;
+  faceCount: number;
+  photoCount: number;
+  coverFaceId?: string | null;
+}
+
+export interface PersonDetail extends PersonSummary {
+  items: MediaItem[];
+  total: number;
+}
+
 export interface SmartFolderFilter {
   categories: string[];
   minScore: number;

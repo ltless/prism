@@ -28,8 +28,11 @@ const (
 	jobStatusFailed     = "failed"
 
 	jobKindImage = "image"
-	// maxStoredTags bounds tag rows per image (RAM++ can fire many weak tags
-	// on busy scenes; 64 keeps storage and list queries predictable).
+	jobKindVideo = "video"
+	// mediaJobKindsSQL matches the job kinds the worker processes.
+	mediaJobKindsSQL = "('image', 'video')"
+	// maxStoredTags bounds tag rows per media item (RAM++ can fire many weak
+	// tags on busy scenes; 64 keeps storage and list queries predictable).
 	maxStoredTags = 64
 	drainBatch    = 16
 )
@@ -38,6 +41,7 @@ const (
 type Status struct {
 	Available  bool `json:"available"`
 	Images     int  `json:"images"`
+	Videos     int  `json:"videos"`
 	Indexed    int  `json:"indexed"`
 	Pending    int  `json:"pending"`
 	Processing int  `json:"processing"`
@@ -139,9 +143,10 @@ func (s *Service) Notify() {
 	}
 }
 
-// EnqueueImage queues (or re-queues, after an edit) one image for tagging +
-// embedding. It is a no-op when AI is disabled.
-func (s *Service) EnqueueImage(ctx context.Context, userID, mediaID string) error {
+// EnqueueMedia queues (or re-queues, after an edit) one image or video for
+// tagging + embedding. The job kind follows the media row's mime_type. It is a
+// no-op when AI is disabled or the row is missing/unsupported.
+func (s *Service) EnqueueMedia(ctx context.Context, userID, mediaID string) error {
 	if s == nil || !s.Available() {
 		return nil
 	}
@@ -151,16 +156,22 @@ func (s *Service) EnqueueImage(ctx context.Context, userID, mediaID string) erro
 	}
 	defer tdb.Close()
 
-	_, err = tdb.Exec(ctx, `INSERT INTO ai_jobs (media_id, user_id, kind, status, created_at)
-		VALUES ($1, $2, $3, 'pending', $4)
+	res, err := tdb.Exec(ctx, `INSERT INTO ai_jobs (media_id, user_id, kind, status, created_at)
+		SELECT id, user_id,
+			CASE WHEN mime_type LIKE 'video/%' THEN '`+jobKindVideo+`' ELSE '`+jobKindImage+`' END,
+			'pending', $3
+		FROM media
+		WHERE user_id = $2 AND id = $1 AND (mime_type LIKE 'image/%' OR mime_type LIKE 'video/%')
 		ON CONFLICT (media_id, kind) DO UPDATE
 		SET status = 'pending', attempts = 0, error = NULL, started_at = NULL, finished_at = NULL, created_at = EXCLUDED.created_at
 		WHERE ai_jobs.status IN ('done', 'failed')`,
-		mediaID, userID, jobKindImage, time.Now().UnixMilli())
+		mediaID, userID, time.Now().UnixMilli())
 	if err != nil {
 		return fmt.Errorf("enqueue ai job: %w", err)
 	}
-	s.Notify()
+	if n, _ := res.RowsAffected(); n > 0 {
+		s.Notify()
+	}
 	return nil
 }
 
@@ -199,6 +210,10 @@ func (s *Service) Status(ctx context.Context, userID string) (*Status, error) {
 		return nil, fmt.Errorf("count images: %w", err)
 	}
 	if err := tdb.QueryRow(ctx,
+		`SELECT COUNT(*) FROM media WHERE user_id = $1 AND mime_type LIKE 'video/%'`, userID).Scan(&st.Videos); err != nil {
+		return nil, fmt.Errorf("count videos: %w", err)
+	}
+	if err := tdb.QueryRow(ctx,
 		`SELECT COUNT(*) FROM media_embeddings WHERE user_id = $1 AND model = $2`, userID, EmbeddingModel).Scan(&st.Indexed); err != nil {
 		return nil, fmt.Errorf("count embeddings: %w", err)
 	}
@@ -208,7 +223,7 @@ func (s *Service) Status(ctx context.Context, userID string) (*Status, error) {
 			COUNT(*) FILTER (WHERE status = 'done'),
 			COUNT(*) FILTER (WHERE status = 'failed'),
 			COUNT(*)
-		FROM ai_jobs WHERE user_id = $1 AND kind = 'image'`, userID).
+		FROM ai_jobs WHERE user_id = $1 AND kind IN `+mediaJobKindsSQL, userID).
 		Scan(&st.Pending, &st.Processing, &st.Done, &st.Failed, &st.Total); err != nil {
 		return nil, fmt.Errorf("count ai jobs: %w", err)
 	}
@@ -254,7 +269,7 @@ func (s *Service) listUserIDs(ctx context.Context) ([]string, error) {
 }
 
 // backfill runs once on startup: resets jobs left processing by a crash and
-// queues every existing image that has never had an AI job.
+// queues every existing image or video that has never had an AI job.
 func (s *Service) backfill() {
 	ctx := context.Background()
 	users, err := s.listUserIDs(ctx)
@@ -278,20 +293,67 @@ func (s *Service) backfill() {
 			uid); err != nil {
 			log.Printf("[ai] reset stale jobs: %v", err)
 		}
+		if s.cfg.FaceModelsAvailable() {
+			if n, merr := s.migrateLegacyFaces(ctx, tdb, uid); merr != nil {
+				log.Printf("[ai] migrate legacy faces: %v", merr)
+			} else if n > 0 {
+				log.Printf("[ai] dropped %d legacy face embeddings; requeued image jobs for %s", n, uid)
+			}
+		}
 		res, err := tdb.Exec(ctx, `INSERT INTO ai_jobs (media_id, user_id, kind, status, created_at)
-			SELECT id, $1, $2, 'pending', $3 FROM media
-			WHERE user_id = $1 AND mime_type LIKE 'image/%'
+			SELECT id, $1,
+				CASE WHEN mime_type LIKE 'video/%' THEN '`+jobKindVideo+`' ELSE '`+jobKindImage+`' END,
+				'pending', $2 FROM media
+			WHERE user_id = $1 AND (mime_type LIKE 'image/%' OR mime_type LIKE 'video/%')
 			ON CONFLICT (media_id, kind) DO NOTHING`,
-			uid, jobKindImage, time.Now().UnixMilli())
+			uid, time.Now().UnixMilli())
 		tdb.Close()
 		if err != nil {
 			log.Printf("[ai] backfill jobs: %v", err)
 			continue
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
-			log.Printf("[ai] backfilled %d image jobs", n)
+			log.Printf("[ai] backfilled %d media jobs", n)
 		}
 	}
+}
+
+// migrateLegacyFaces drops face embeddings from an older recognizer (SFace
+// stored 128-d vectors; ArcFace stores 512-d) together with their people
+// clusters and requeues finished image jobs so the worker rebuilds them with
+// the current model. Returns the number of legacy faces removed.
+func (s *Service) migrateLegacyFaces(ctx context.Context, tdb *db.TenantDB, userID string) (int, error) {
+	var legacy int
+	if err := tdb.QueryRow(ctx,
+		`SELECT COUNT(*) FROM media_faces WHERE user_id = $1 AND octet_length(embedding) <> $2`,
+		userID, faceEmbeddingDimensions*4).Scan(&legacy); err != nil {
+		return 0, fmt.Errorf("count legacy faces: %w", err)
+	}
+	if legacy == 0 {
+		return 0, nil
+	}
+	tx, err := tdb.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin legacy face migration: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM media_faces WHERE user_id = $1`, userID); err != nil {
+		return 0, fmt.Errorf("delete legacy faces: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM people WHERE user_id = $1`, userID); err != nil {
+		return 0, fmt.Errorf("delete legacy people: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE ai_jobs SET status = 'pending', attempts = 0, error = NULL,
+		 started_at = NULL, finished_at = NULL
+		 WHERE user_id = $1 AND kind = '`+jobKindImage+`' AND status IN ('done', 'failed')`,
+		userID); err != nil {
+		return 0, fmt.Errorf("requeue image jobs: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit legacy face migration: %w", err)
+	}
+	return legacy, nil
 }
 
 func (s *Service) drain() {
@@ -360,8 +422,8 @@ func (s *Service) hasPending(ctx context.Context, users []string) bool {
 		}
 		var exists bool
 		err = tdb.QueryRow(ctx,
-			`SELECT EXISTS(SELECT 1 FROM ai_jobs WHERE user_id = $1 AND status = 'pending' AND kind = $2)`,
-			uid, jobKindImage).Scan(&exists)
+			`SELECT EXISTS(SELECT 1 FROM ai_jobs WHERE user_id = $1 AND status = 'pending' AND kind IN `+mediaJobKindsSQL+`)`,
+			uid).Scan(&exists)
 		tdb.Close()
 		if err == nil && exists {
 			return true
@@ -393,17 +455,17 @@ func (s *Service) processUserBatch(ctx context.Context, userID string, p *Pipeli
 
 	rows, err := tdb.Query(ctx, `WITH claimed AS (
 			SELECT id FROM ai_jobs
-			WHERE user_id = $1 AND status = 'pending' AND kind = $2
+			WHERE user_id = $1 AND status = 'pending' AND kind IN `+mediaJobKindsSQL+`
 			ORDER BY id
-			LIMIT $3
+			LIMIT $2
 			FOR UPDATE SKIP LOCKED
 		)
 		UPDATE ai_jobs j
-		SET status = 'processing', started_at = $4, attempts = j.attempts + 1
+		SET status = 'processing', started_at = $3, attempts = j.attempts + 1
 		FROM claimed c
 		WHERE j.id = c.id
 		RETURNING j.id, j.media_id, j.attempts`,
-		userID, jobKindImage, limit, time.Now().UnixMilli())
+		userID, limit, time.Now().UnixMilli())
 	if err != nil {
 		return 0, fmt.Errorf("claim jobs: %w", err)
 	}
@@ -454,16 +516,36 @@ func (s *Service) processJob(ctx context.Context, tdb *db.TenantDB, userID strin
 	if err != nil {
 		return fmt.Errorf("load media: %w", err)
 	}
-	if !strings.HasPrefix(mimeType, "image/") {
+	var res *ImageResult
+	var faces []Face
+	// Persist faces only after a successful detection run: videos and failed
+	// detection attempts must not wipe faces stored by an earlier indexing.
+	facesRun := false
+	switch {
+	case strings.HasPrefix(mimeType, "image/"):
+		var img image.Image
+		img, err = s.decodeStoredImage(userID, filePath)
+		if err != nil {
+			return err
+		}
+		res, err = p.TagAndEmbedImage(img)
+		if err == nil && p.FacesAvailable() {
+			// Face detection is optional best-effort: a bad frame/face crop
+			// should not fail the tags/embedding job.
+			var ferr error
+			faces, ferr = p.DetectFaces(img)
+			if ferr != nil {
+				log.Printf("[ai] job %d (media %s) face detection failed: %v", job.ID, job.MediaID, ferr)
+				faces = nil
+			} else {
+				facesRun = true
+			}
+		}
+	case strings.HasPrefix(mimeType, "video/"):
+		res, err = s.processVideo(ctx, userID, filePath, p)
+	default:
 		return fmt.Errorf("unsupported mime type %q", mimeType)
 	}
-
-	img, err := s.decodeStoredImage(userID, filePath)
-	if err != nil {
-		return err
-	}
-
-	res, err := p.TagAndEmbedImage(img)
 	if err != nil {
 		return err
 	}
@@ -492,6 +574,12 @@ func (s *Service) processJob(ctx context.Context, tdb *db.TenantDB, userID strin
 		     dimensions = EXCLUDED.dimensions, embedding = EXCLUDED.embedding, updated_at = EXCLUDED.updated_at`,
 		job.MediaID, userID, EmbeddingModel, len(res.Embedding), raw, now); err != nil {
 		return fmt.Errorf("save embedding: %w", err)
+	}
+
+	if facesRun {
+		if err := persistFaces(ctx, tx, userID, job.MediaID, faces, now); err != nil {
+			return err
+		}
 	}
 
 	if _, err := tx.ExecContext(ctx,
@@ -550,15 +638,28 @@ func insertTags(ctx context.Context, tx execContexter, userID, mediaID string, t
 	return nil
 }
 
-// decodeStoredImage decrypts the media file to a temp plaintext copy and
-// decodes it. HEIC/HEIF/AVIF fall back to ffmpeg (400px JPEG) when available.
-func (s *Service) decodeStoredImage(userID, filePath string) (image.Image, error) {
+// storedAbsPath resolves a media row's file_path to an absolute path under the
+// tenant's media directory.
+func (s *Service) storedAbsPath(userID, filePath string) (string, error) {
 	absPath := filePath
 	if !filepath.IsAbs(absPath) {
+		if s.storage == nil {
+			return "", errors.New("media storage not configured")
+		}
 		absPath = filepath.Join(s.storage.MediaDir(userID), filePath)
 	}
 	if resolved, err := filepath.Abs(absPath); err == nil {
 		absPath = resolved
+	}
+	return absPath, nil
+}
+
+// decodeStoredImage decrypts the media file to a temp plaintext copy and
+// decodes it. HEIC/HEIF/AVIF fall back to ffmpeg (400px JPEG) when available.
+func (s *Service) decodeStoredImage(userID, filePath string) (image.Image, error) {
+	absPath, err := s.storedAbsPath(userID, filePath)
+	if err != nil {
+		return nil, err
 	}
 	dec, err := s.storage.OpenDecryptedTemp(absPath)
 	if err != nil {

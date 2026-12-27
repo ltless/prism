@@ -1,11 +1,13 @@
 package media
 
 import (
+	"context"
+	"sync"
+	"time"
+
 	"github.com/ltless/prism/internal/audit"
 	mw "github.com/ltless/prism/internal/media"
 	"github.com/ltless/prism/internal/vault"
-	"sync"
-	"time"
 )
 
 // defaultProcessingConcurrency caps how many uploads may be post-processed
@@ -93,6 +95,25 @@ func (l *serveLimiter) tryAcquire(userID string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// acquire waits for a slot, releasing when ctx is cancelled. Used by avatar
+// crops, where a grid fires many requests at once and should wait rather than
+// show broken images.
+func (l *serveLimiter) acquire(ctx context.Context, userID string) error {
+	l.mu.Lock()
+	ch := l.slots[userID]
+	if ch == nil {
+		ch = make(chan struct{}, l.limit)
+		l.slots[userID] = ch
+	}
+	l.mu.Unlock()
+	select {
+	case ch <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

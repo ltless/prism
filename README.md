@@ -16,11 +16,12 @@ two processes. one database. Next.js renders pixels and holds opinions. Go owns 
 - responsive virtualized library grid + timeline view with month/year quick-jump, favorites, folders, smart folders (AI categories), and bulk actions (favorite, move, trash, restore, vault).
 - search + filters: **Describe** (AI semantic search + AI tags) or **By name** (file title only), with image/video and date-range filters.
 - upload queue with progress, duplicate detection via SHA-256, quotas enforced on upload, and a duplicates page to compare and resolve copies (near-duplicates cluster on stored embedding cosine `>= 0.95`).
-- find similar: from any photo's lightbox (or the Similar tool) browse visually related shots ranked by stored CLIP embedding similarity, with scores; works offline from already-indexed embeddings even when the AI runtime is unloaded.
+- find similar: from any photo or video's lightbox (or the Similar tool) browse visually related photos and videos ranked by stored CLIP embedding similarity, with scores; works offline from already-indexed embeddings even when the AI runtime is unloaded.
+- people (face clustering): optional face detection + recognition during image AI indexing groups faces into people automatically; browse them in the People tool, rename, merge duplicates, split or remove photos from a grouping, recluster from stored embeddings, or delete a grouping, and view all photos featuring a person. Works without extra model downloads for the rest of AI - see `people` below.
 - lightbox with info cards for dates, location, color palette, video details, and AI tags; slideshow, find similar, trash/restore, and vault gating.
 - editor at `/editor`: crop/transform, light/tone, color grade, lens corrections, effects, detail/noise reduction, split toning, levels, navigator/histogram, and undo history. The canvas pipeline runs in a web worker; saving can overwrite the original or create a copy.
 - vault: PIN-protected server-side, 5 wrong tries → 15-min shared lockout. bcrypt, never client-side. Locked vault items return 404 for both originals and thumbnails.
-- AI auto-tagging + semantic search: RAM++ multi-label tagging (4,585 tags) and quantized CLIP ViT-B/32 embeddings run server-side through ONNX Runtime, with DirectML on Windows and CPU fallback elsewhere. Models load lazily and unload when idle.
+- AI auto-tagging + semantic search: RAM++ multi-label tagging (4,585 tags) and quantized CLIP ViT-B/32 embeddings run server-side through ONNX Runtime, with DirectML on Windows and CPU fallback elsewhere. Images are embedded directly; videos sample up to 5 frames via ffmpeg and merge their tags + averaged embedding, so Describe search, smart folders, duplicates, and find similar cover videos too. Models load lazily and unload when idle.
 - thumbnails are generated after the upload responds: webp/jpeg/png/gif decode in Go, heic/heif and video go through ffmpeg. The grid retries a 404 for a few seconds instead of parking a blank tile forever.
 - accepted uploads: `jpg`, `jpeg`, `png`, `gif`, `webp`, `heic`, `heif`, `mp4`, `mov`, `webm` (magic-byte validated, max 200MB per file; editor saves max 70MB).
 - at-rest encryption: every stored file (media and thumbnails) is chunked AES-256-GCM with a per-file DEK wrapped by a memory-only master key. stolen backup = noise.
@@ -33,10 +34,10 @@ AI is embedded in the Go backend — no Python sidecar. It activates automatical
 **how it runs**
 
 - On backend start, `ai.Service` checks `Config.ModelsAvailable()`. Missing assets → logs `[ai] disabled: bundled models/runtime not found ...` and stays off.
-- When available, it starts a background worker that runs `backfill()` once: resets jobs stuck in `processing` from a crash and enqueues every existing image that has no `ai_jobs` row yet.
-- New image uploads (`POST /api/v1/media`) and editor saves that write new bytes (overwrite or saved copy) enqueue a job immediately. AI enqueue failures never fail the upload/save.
-- Workers claim jobs in batches of 16 per user (`FOR UPDATE SKIP LOCKED`), decode/decrypt the image, run RAM++ tagging + CLIP vision embedding, store up to 64 tags in `media_tags` (with 9 smart categories: `people`, `nature`, `food`, `animal`, `building`, `vehicle`, `document`, `indoor`, `outdoor`) and a 512-dim embedding in `media_embeddings`, then mark the job done/failed.
-- Images only for now; video jobs are not queued.
+- When available, it starts a background worker that runs `backfill()` once: resets jobs stuck in `processing` from a crash and enqueues every existing image or video that has no `ai_jobs` row yet.
+- New image/video uploads (`POST /api/v1/media`) and editor saves that write new bytes (overwrite or saved copy) enqueue a job immediately (job kind follows the media row's mime type). AI enqueue failures never fail the upload/save.
+- Workers claim jobs in batches of 16 per user (`FOR UPDATE SKIP LOCKED`), decode/decrypt the image or decrypt the video and sample up to 5 evenly spaced frames with ffmpeg, run RAM++ tagging + CLIP vision embedding, store up to 64 tags in `media_tags` (with 9 smart categories: `people`, `nature`, `food`, `animal`, `building`, `vehicle`, `document`, `indoor`, `outdoor`) and a 512-dim embedding in `media_embeddings`, then mark the job done/failed.
+- For a video, tags keep the highest score across sampled frames (deduplicated case-insensitively and sorted) and the frame embeddings are averaged then L2-normalized into one 512-dim vector in the same CLIP space as images. Video jobs require `ffmpeg`/`ffprobe` on PATH (same dependency as thumbnails); if frame extraction fails the job is marked `failed` with the error in `ai_jobs.error`.
 - Models are refcounted and lazy: the worker pipeline loads only when pending jobs exist and unloads as soon as the queue is empty; the CLIP text pipeline loads for one query and unloads right after. A 30s ticker re-checks for work.
 - The embedding index is loaded lazily per tenant into memory and searched with exact cosine similarity — no pgvector extension required.
 
@@ -46,13 +47,22 @@ AI is embedded in the Go backend — no Python sidecar. It activates automatical
 - If AI is unavailable, no embeddings exist, no hits clear the threshold, or anything errors → automatic fallback to keyword matching over title, metadata, and AI tags.
 - `mode=name` matches the file title only.
 - List/search/dashboard/detail responses carry the top 10 tags per item; the lightbox renders the full `AITagsCard`.
-- Status endpoint: `GET /api/v1/media/ai/status` → `{ available, images, indexed, pending, processing, done, failed, total }` for the signed-in user.
+- Status endpoint: `GET /api/v1/media/ai/status` → `{ available, images, videos, indexed, pending, processing, done, failed, total }` for the signed-in user; job counters aggregate image and video jobs, and `indexed` counts persisted embeddings for both.
 
-**similar photos**
+**similar photos & videos**
 
-- `GET /api/v1/media/:id/similar?limit=24` (max 60) loads the persisted embedding for `:id` from `media_embeddings`, scores candidate items by exact cosine similarity, excludes trash, and keeps hits `>= 0.68` within `0.25` of the best match. Near-duplicates (`>= 0.95`) stay on the Duplicates page.
+- `GET /api/v1/media/:id/similar?limit=24` (max 60) loads the persisted embedding for `:id` (image or video) from `media_embeddings`, scores candidate items by exact cosine similarity, excludes trash, and keeps hits `>= 0.68` within `0.25` of the best match. Near-duplicates (`>= 0.95`) stay on the Duplicates page.
 - Lookups read stored vectors only, so no model runtime is loaded and the feature keeps working when AI assets are offline or unloaded.
 - Vault items stay hidden while locked (and a locked vault source returns 404), matching `GET /api/v1/media/:id`.
+
+**people (face clustering)**
+
+- Optional face models: OpenCV Zoo YuNet (`face_detection_yunet_2023mar.onnx`) and ArcFace w600k_r50 (`face_recognition_arcface_w600k_r50.onnx`, from InsightFace buffalo_l) under `models/faces/`. If either file is missing, the backend logs that face models are unavailable and keeps running RAM++/CLIP indexing normally; People simply stays empty.
+- On every image AI job (not videos), each detected face is embedded with ArcFace (512-d, L2-normalized) after aligning the five landmarks to the 112x112 reference template. Quality gates skip weak, small or blurry detections: detector score `>= 0.7`, face box at least `max(40px, 2.5% of the shorter image side)`, and Laplacian sharpness `>= 20`; up to 64 faces per image (NMS `0.3`) are stored in `media_faces` with normalized bounding boxes. Face inference is best-effort: a failure is logged and the image job still finishes.
+- Faces are clustered incrementally into `people`: a face joins the person whose centroid has cosine similarity `>= 0.55`, but only when it beats the runner-up person by at least `0.05`; otherwise it starts a new person so lookalike or ambiguous faces stay apart. Each person's centroid is the L2-normalized mean of its assigned face embeddings. Re-indexing a media row replaces its faces, keeps manual split/removed faces fixed by bounding-box IoU, and prunes empty people; clusters are never merged automatically later, so use Merge in the UI. `POST /api/v1/people/recluster` rebuilds automatic clusters from stored embeddings with the same rules (manual faces keep their assignment/removal, names follow clusters by maximum face overlap, no image re-detection).
+- Upgrading from the old SFace 128-d embeddings: on startup with face models available, the AI worker detects incompatible embedding sizes, drops the old `media_faces`/`people` rows per user, and requeues that user's finished image jobs so ArcFace faces are rebuilt automatically.
+- `GET /api/v1/people` lists visible people with `faceCount`, `photoCount`, and a `coverFaceId`; `GET /api/v1/people/:id` returns the person plus up to 200 non-trash photos; `PATCH /api/v1/people/:id` renames (`{ "name": "..." }`, max 80 chars, empty clears); `POST /api/v1/people/merge` moves all faces from `source_id` into `target_id`, recomputes the target's centroid/count, and keeps the target's id (carrying the source's name over only if the target is unnamed); `POST /api/v1/people/:id/split` (`{ "media_id": "..." }`) moves this person's faces in one media item into a new unnamed person and marks them manual; `POST /api/v1/people/:id/remove` (`{ "media_id": "..." }`) detaches this person's faces in one media item and marks them manual so re-indexing keeps them out; `DELETE /api/v1/people/:id` removes the grouping while leaving the photos and detaching their faces (they can be regrouped on a future re-index).
+- `GET /api/v1/people/faces/:faceId/crop` returns a 256x256 JPEG face avatar (private cache for 1 day). Trash is always excluded; vault photos and people stay hidden unless the vault is unlocked, otherwise 404.
 
 **local assets (not checked in)**
 
@@ -67,11 +77,14 @@ models/
   clip/text_model_quantized.onnx
   clip/vocab.json
   clip/merges.txt
+  faces/                          # optional (People); download with `pnpm setup:faces`
+    face_detection_yunet_2023mar.onnx
+    face_recognition_arcface_w600k_r50.onnx
 runtime/ai/
   windows-x64/onnxruntime.dll      # or linux-x64/libonnxruntime.so, darwin-arm64/libonnxruntime.dylib, ...
 ```
 
-The directory is `runtime/ai/<goos>-<arch>` (`amd64` maps to `x64`); include any provider libraries the runtime needs there. `models/` and `runtime/ai/` are gitignored and are not baked into the Docker images.
+The directory is `runtime/ai/<goos>-<arch>` (`amd64` maps to `x64`); include any provider libraries the runtime needs there. `models/` and `runtime/ai/` are gitignored and are not baked into the Docker images. Run `pnpm setup:faces` (or set `AI_MODELS_PATH`) to fetch the optional face models into `models/faces/`; then restart the backend. Images that already finished AI indexing are not reprocessed automatically: delete their `ai_jobs` rows and restart the backend so `backfill()` enqueues them again (their EXIF/metadata stays intact).
 
 Environment (all optional, in `backend/.env`):
 
@@ -103,7 +116,7 @@ manual: `pnpm setup:env` + start PostgreSQL 16 + apply `backend/internal/db/migr
 
 optional Docker: `docker compose up -d postgres` and `pnpm run setup -- --docker` (or promote via `docker exec prism-postgres psql -U prism -d prism -c "UPDATE users SET role='admin' WHERE username='you'"`).
 
-to enable AI after setup, place the model/runtime assets under `models/` and `runtime/ai/` (or point `AI_MODELS_PATH` / `AI_RUNTIME_PATH` at them) and restart the backend. When `pnpm dev` runs, the Go backend processes existing images automatically and logs indexing progress; `curl` the status endpoint with your auth cookie to check counts.
+to enable AI after setup, place the model/runtime assets under `models/` and `runtime/ai/` (or point `AI_MODELS_PATH` / `AI_RUNTIME_PATH` at them) and restart the backend. When `pnpm dev` runs, the Go backend processes existing images and videos automatically and logs indexing progress; `curl` the status endpoint with your auth cookie to check `images`/`videos`/`indexed` counts.
 
 both processes must run or you get 502s. that's not a bug, it's a *trust exercise*.
 
@@ -116,7 +129,7 @@ pnpm build | pnpm start     # production frontend
 pnpm build:be | pnpm start:be | pnpm start:all | pnpm prod
 pnpm lint | pnpm typecheck | pnpm test | pnpm test:watch
 pnpm test:e2e               # Playwright against a running app (see e2e/)
-pnpm run setup | setup:env | setup:ffmpeg
+pnpm run setup | setup:env | setup:ffmpeg | setup:faces
 pnpm doctor                 # React Doctor scan
 cd backend && go test ./... # each test gets an isolated schema in prism_test (parallel-safe)
 cd backend && go run ./cmd/migrate-encrypt   # plaintext→encrypted, idempotent
@@ -136,8 +149,8 @@ cd backend && go run ./cmd/migrate-encrypt   # plaintext→encrypted, idempotent
 - auth: JWT cookie (HMAC-SHA256, HttpOnly, 7-day default via `JWT_DURATION`), bcrypt cost 10, constant-time invite checks, vault unlock as a separate short-lived (15 min) HttpOnly cookie bound to the auth secret. Password changes and vault events are audited.
 - vault: server-side PIN verify + persisted 5-failure / 15-min lockout shared between PIN verify and vault media access; locked vault files/thumbnails return 404.
 - web hardening: nonce-based CSP and security headers + same-origin CSRF checks in `proxy.ts`; `COOKIE_SECURE=true` behind TLS; `TRUST_PROXY=true` only behind a trusted proxy; `CORS_ORIGIN` restricted by default.
-- rate limits: auth endpoints 10 req/min per IP per route; protected endpoints `UPLOAD_RATE_LIMIT` (default 100) req/min per authenticated user per route. High-frequency media reads (list/dashboard/search/duplicates/counts), file serving, transcode-status polling, and AI status are exempt so batches and polling don't throttle themselves.
-- multi-tenant DB: `FORCE ROW LEVEL SECURITY` policies on media/folders/tags/embeddings/jobs/logs/transcode, plus composite tenant foreign keys. Production uses a non-superuser role and a direct/session-mode connection (not transaction pooling) so session-scoped `app.current_user_id` sticks.
+- rate limits: auth endpoints 10 req/min per IP per route; protected endpoints `UPLOAD_RATE_LIMIT` (default 100) req/min per authenticated user per route. High-frequency media reads (list/dashboard/search/duplicates/counts/people), file and face-crop serving, transcode-status polling, and AI status are exempt so batches and polling don't throttle themselves.
+- multi-tenant DB: `FORCE ROW LEVEL SECURITY` policies on media/folders/tags/embeddings/jobs/logs/transcode/people/media_faces, plus composite tenant foreign keys. Production uses a non-superuser role and a direct/session-mode connection (not transaction pooling) so session-scoped `app.current_user_id` sticks.
 - uploads: extension allowlist + magic bytes/ISO BMFF brand checks, 200MB upload cap (210MB multipart slack), 70MB editor save cap, quota checks in a transaction, sanitized EXIF/palette before DB insert, 4 path-traversal guards on file reads.
 - audit/ops: security-relevant actions recorded insert-only in `error_logs` per user; `/api/v1/system/metrics` is admin-only; Prometheus-style metrics middleware on the Go server.
 - threat model: you, curious users, attackers, and anyone who walks off with the disk or a backup (encryption = noise). not modeled: compromised servers, rogue admins.
@@ -154,7 +167,7 @@ backup: `pg_dump` + `rsync storage/users/` — and the encryption key *separatel
 
 ## troubleshooting
 
-502s = one process died. profile/cover 404 = Go + Next on different `STORAGE_PATH`. every file 500 = wrong `ENCRYPTION_MASTER_KEY` or plaintext that dodged a migration (`cd backend && go run ./cmd/migrate-encrypt`). postgres refused = check your local PostgreSQL 16 service is running on `localhost:5432` (or `docker compose up -d postgres` if using Docker). `go test` fails on `prism_test` = create the `prism_test` database owned by `prism` (`pnpm run setup` tries automatically). thumbnails missing on heic or video = no ffmpeg on PATH (`pnpm setup:ffmpeg`); the grid shows a placeholder until one exists. AI disabled (`[ai] disabled` in backend logs) = missing model files or runtime library under the configured paths; verify the required files from the `ai` section and `GET /api/v1/media/ai/status`. AI loads but fails on Windows = try `AI_PROVIDER=cpu` to rule out DirectML/provider issues. Describe search returning keyword-ish results = AI unavailable, no embeddings yet, or nothing cleared the semantic threshold; check status and logs.
+502s = one process died. profile/cover 404 = Go + Next on different `STORAGE_PATH`. every file 500 = wrong `ENCRYPTION_MASTER_KEY` or plaintext that dodged a migration (`cd backend && go run ./cmd/migrate-encrypt`). postgres refused = check your local PostgreSQL 16 service is running on `localhost:5432` (or `docker compose up -d postgres` if using Docker). `go test` fails on `prism_test` = create the `prism_test` database owned by `prism` (`pnpm run setup` tries automatically). thumbnails missing on heic or video = no ffmpeg on PATH (`pnpm setup:ffmpeg`); the grid shows a placeholder until one exists. AI disabled (`[ai] disabled` in backend logs) = missing model files or runtime library under the configured paths; verify the required files from the `ai` section and `GET /api/v1/media/ai/status`. AI loads but fails on Windows = try `AI_PROVIDER=cpu` to rule out DirectML/provider issues. Video AI job failed = check `ai_jobs.error` for ffmpeg/ffprobe failures (install with `pnpm setup:ffmpeg`, then re-upload or otherwise requeue); video Describe/similar results missing = wait for `indexed` to catch up or check the failed jobs count. Describe search returning keyword-ish results = AI unavailable, no embeddings yet, or nothing cleared the semantic threshold; check status and logs. People empty = AI disabled, optional face models missing from `models/faces/` (run `pnpm setup:faces`, restart, and re-index existing images), images not indexed yet, legacy SFace rows awaiting re-index, or all matching media is trashed or locked in vault. Person split in two = face clusters never merge retroactively (the stricter threshold/margin prefers starting a new person over guessing); open the person and use Merge, or use Recluster to rebuild from stored embeddings. Wrong face grouped with someone = on the person's photo card use Split (new person) or Remove (hide from People); manual fixes survive re-indexing. Face crop 404 = media is trashed, belongs to a locked vault, or the face row was replaced by a re-index.
 
 ---
 

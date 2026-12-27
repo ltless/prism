@@ -55,6 +55,9 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	rl.SkipMethodPath(http.MethodGet, "/api/v1/media/ai/status")
 	rl.SkipMethodPath(http.MethodPost, "/api/v1/media/batch/transcode-status")
 	rl.SkipPath("/api/v1/media/files/*")
+	rl.SkipMethodPath(http.MethodGet, "/api/v1/people")
+	rl.SkipMethodPath(http.MethodGet, "/api/v1/people/:id")
+	rl.SkipMethodPath(http.MethodGet, "/api/v1/people/faces/:faceId/crop")
 
 	authSvc := auth.NewService(global.DB, jwt, cfg.InviteCode, cfg.RequireInvite)
 	authSvc.SetClaimsValidator()
@@ -125,6 +128,16 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	mediaG.GET("/count/tagged", mediaHandler.CountTagged)
 	mediaG.GET("/count/scored", mediaHandler.CountScored)
 	mediaG.GET("/ai/status", mediaHandler.AIStatus)
+
+	protected.GET("/people", mediaHandler.PeopleList)
+	protected.GET("/people/:id", mediaHandler.PersonGet)
+	protected.PATCH("/people/:id", mediaHandler.PersonRename)
+	protected.DELETE("/people/:id", mediaHandler.PersonDelete)
+	protected.POST("/people/merge", mediaHandler.PersonMerge)
+	protected.POST("/people/recluster", mediaHandler.PersonRecluster)
+	protected.POST("/people/:id/split", mediaHandler.PersonSplit)
+	protected.POST("/people/:id/remove", mediaHandler.PersonRemove)
+	protected.GET("/people/faces/:faceId/crop", mediaHandler.FaceCrop)
 
 	foldersG := protected.Group("/folders")
 	foldersG.GET("", folderHandler.List)

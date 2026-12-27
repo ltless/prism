@@ -23,9 +23,9 @@ type SimilarFinder interface {
 	RankSimilar(ctx context.Context, tdb *db.TenantDB, userID, mediaID string, candidateIDs []string) ([]ai.ScoredID, error)
 }
 
-// AIQueue accepts image jobs for background tagging/embedding.
+// AIQueue accepts image and video jobs for background tagging/embedding.
 type AIQueue interface {
-	EnqueueImage(ctx context.Context, userID, mediaID string) error
+	EnqueueMedia(ctx context.Context, userID, mediaID string) error
 }
 
 type Service struct {
@@ -58,13 +58,13 @@ func (s *Service) SetAIQueue(queue AIQueue) {
 	s.aiQueue = queue
 }
 
-// EnqueueAI schedules an image for background tagging/embedding. Failures are
-// logged and never fail the upload/save request.
+// EnqueueAI schedules an image or video for background tagging/embedding.
+// Failures are logged and never fail the upload/save request.
 func (s *Service) EnqueueAI(ctx context.Context, userID, mediaID string) {
 	if s == nil || s.aiQueue == nil {
 		return
 	}
-	if err := s.aiQueue.EnqueueImage(ctx, userID, mediaID); err != nil {
+	if err := s.aiQueue.EnqueueMedia(ctx, userID, mediaID); err != nil {
 		log.Printf("enqueue ai job: %v", err)
 	}
 }

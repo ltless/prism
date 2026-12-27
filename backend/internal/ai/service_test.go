@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"testing"
 
@@ -9,7 +10,7 @@ import (
 	"github.com/ltless/prism/internal/dbtest"
 )
 
-func setupAIDB(t *testing.T) (*db.TenantPool, *db.TenantDB, string) {
+func setupAIDB(t *testing.T) (*db.TenantPool, *db.TenantDB, *sql.DB, string) {
 	t.Helper()
 	sqlDB := dbtest.NewDB(t)
 	const uid = "ai-user"
@@ -28,11 +29,11 @@ func setupAIDB(t *testing.T) (*db.TenantPool, *db.TenantDB, string) {
 		t.Fatalf("insert media: %v", err)
 	}
 	t.Cleanup(func() { _ = tdb.Close() })
-	return pool, tdb, uid
+	return pool, tdb, sqlDB, uid
 }
 
 func TestInsertTagsNormalizesDedupesCapsAndCategorizes(t *testing.T) {
-	_, tdb, uid := setupAIDB(t)
+	_, tdb, _, uid := setupAIDB(t)
 	ctx := context.Background()
 	tx, err := tdb.Begin(ctx)
 	if err != nil {
@@ -78,7 +79,7 @@ func TestInsertTagsNormalizesDedupesCapsAndCategorizes(t *testing.T) {
 }
 
 func TestService_RankSimilarUsesPersistedEmbeddingsWithoutRuntime(t *testing.T) {
-	pool, tdb, uid := setupAIDB(t)
+	pool, tdb, _, uid := setupAIDB(t)
 	ctx := context.Background()
 
 	for _, id := range []string{"m2", "m3", "m4"} {
@@ -132,36 +133,62 @@ func TestService_RankSimilarUsesPersistedEmbeddingsWithoutRuntime(t *testing.T) 
 	}
 }
 
-func TestService_EnqueueImageUpsertsDoneAndStatus(t *testing.T) {
-	pool, tdb, uid := setupAIDB(t)
+func TestService_EnqueueMediaKindsUpsertsDoneAndStatus(t *testing.T) {
+	pool, tdb, _, uid := setupAIDB(t)
+	ctx := context.Background()
+	if _, err := tdb.Exec(ctx, `INSERT INTO media (id, user_id, title, file_path, mime_type, size, hash, created_at, updated_at)
+		VALUES ('v1', $1, 'Clip', 'clip.mp4', 'video/mp4', 200, 'hashv1', 2, 2)`, uid); err != nil {
+		t.Fatalf("insert video media: %v", err)
+	}
 	svc := NewService(Config{}, pool, nil, nil)
 	svc.available.Store(true)
 	defer svc.Close()
-	ctx := context.Background()
 
-	if err := svc.EnqueueImage(ctx, uid, "m1"); err != nil {
-		t.Fatalf("EnqueueImage: %v", err)
+	if err := svc.EnqueueMedia(ctx, uid, "m1"); err != nil {
+		t.Fatalf("EnqueueMedia image: %v", err)
+	}
+	if err := svc.EnqueueMedia(ctx, uid, "v1"); err != nil {
+		t.Fatalf("EnqueueMedia video: %v", err)
 	}
 	// Duplicate enqueue while pending is a no-op.
-	if err := svc.EnqueueImage(ctx, uid, "m1"); err != nil {
-		t.Fatalf("EnqueueImage again: %v", err)
+	if err := svc.EnqueueMedia(ctx, uid, "m1"); err != nil {
+		t.Fatalf("EnqueueMedia again: %v", err)
 	}
-	var status, errText string
-	var attempts int
-	if err := tdb.QueryRow(ctx, `SELECT status, attempts, COALESCE(error, '') FROM ai_jobs WHERE media_id = $1 AND kind = $2`,
-		"m1", jobKindImage).Scan(&status, &attempts, &errText); err != nil {
-		t.Fatalf("query job: %v", err)
+	for _, tc := range []struct{ mediaID, kind string }{{"m1", jobKindImage}, {"v1", jobKindVideo}} {
+		var status, errText string
+		var attempts int
+		if err := tdb.QueryRow(ctx, `SELECT status, attempts, COALESCE(error, '') FROM ai_jobs WHERE media_id = $1 AND kind = $2`,
+			tc.mediaID, tc.kind).Scan(&status, &attempts, &errText); err != nil {
+			t.Fatalf("query %s job: %v", tc.kind, err)
+		}
+		if status != jobStatusPending || attempts != 0 || errText != "" {
+			t.Fatalf("unexpected %s job: status=%q attempts=%d error=%q", tc.kind, status, attempts, errText)
+		}
 	}
-	if status != jobStatusPending || attempts != 0 || errText != "" {
-		t.Fatalf("unexpected pending job: status=%q attempts=%d error=%q", status, attempts, errText)
+	// Unsupported mime rows are ignored.
+	if _, err := tdb.Exec(ctx, `INSERT INTO media (id, user_id, title, file_path, mime_type, size, hash, created_at, updated_at)
+		VALUES ('t1', $1, 'Note', 'note.txt', 'text/plain', 5, 'hasht1', 3, 3)`, uid); err != nil {
+		t.Fatalf("insert unsupported media: %v", err)
+	}
+	if err := svc.EnqueueMedia(ctx, uid, "t1"); err != nil {
+		t.Fatalf("EnqueueMedia unsupported: %v", err)
+	}
+	var jobCount int
+	if err := tdb.QueryRow(ctx, `SELECT COUNT(*) FROM ai_jobs WHERE media_id = 't1'`).Scan(&jobCount); err != nil {
+		t.Fatalf("count unsupported jobs: %v", err)
+	}
+	if jobCount != 0 {
+		t.Fatalf("unsupported media should not be queued, got %d jobs", jobCount)
 	}
 
 	if _, err := tdb.Exec(ctx, `UPDATE ai_jobs SET status = 'failed', attempts = 3, error = 'boom' WHERE media_id = $1`, "m1"); err != nil {
 		t.Fatalf("mark failed: %v", err)
 	}
-	if err := svc.EnqueueImage(ctx, uid, "m1"); err != nil {
+	if err := svc.EnqueueMedia(ctx, uid, "m1"); err != nil {
 		t.Fatalf("requeue: %v", err)
 	}
+	var status, errText string
+	var attempts int
 	if err := tdb.QueryRow(ctx, `SELECT status, attempts, COALESCE(error, '') FROM ai_jobs WHERE media_id = $1`,
 		"m1").Scan(&status, &attempts, &errText); err != nil {
 		t.Fatalf("query requeued job: %v", err)
@@ -174,7 +201,106 @@ func TestService_EnqueueImageUpsertsDoneAndStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Status: %v", err)
 	}
-	if !st.Available || st.Images != 1 || st.Pending != 1 || st.Total != 1 || st.Indexed != 0 {
+	if !st.Available || st.Images != 1 || st.Videos != 1 || st.Pending != 2 || st.Total != 2 || st.Indexed != 0 {
 		t.Fatalf("unexpected status: %+v", st)
+	}
+}
+
+func TestService_BackfillQueuesImagesAndVideos(t *testing.T) {
+	pool, tdb, sqlDB, uid := setupAIDB(t)
+	ctx := context.Background()
+	if _, err := tdb.Exec(ctx, `INSERT INTO media (id, user_id, title, file_path, mime_type, size, hash, created_at, updated_at)
+		VALUES
+			('v1', $1, 'New clip', 'new.mp4', 'video/mp4', 200, 'hashv1', 2, 2),
+			('v2', $1, 'Old clip', 'old.mp4', 'video/mp4', 300, 'hashv2', 3, 3),
+			('t1', $1, 'Note', 'note.txt', 'text/plain', 5, 'hasht1', 4, 4)`, uid); err != nil {
+		t.Fatalf("insert media: %v", err)
+	}
+	// v2 already has a finished job; backfill must not requeue it.
+	if _, err := tdb.Exec(ctx, `INSERT INTO ai_jobs (media_id, user_id, kind, status, attempts, created_at, finished_at)
+		VALUES ('v2', $1, $2, 'done', 1, 1, 2)`, uid, jobKindVideo); err != nil {
+		t.Fatalf("insert existing video job: %v", err)
+	}
+
+	svc := NewService(Config{}, pool, sqlDB, nil)
+	svc.backfill()
+
+	rows, err := tdb.Query(ctx, `SELECT media_id, kind, status, started_at FROM ai_jobs ORDER BY media_id`)
+	if err != nil {
+		t.Fatalf("query jobs: %v", err)
+	}
+	defer rows.Close()
+	type jobRow struct {
+		mediaID   string
+		kind      string
+		status    string
+		startedAt sql.NullInt64
+	}
+	var got []jobRow
+	for rows.Next() {
+		var j jobRow
+		if err := rows.Scan(&j.mediaID, &j.kind, &j.status, &j.startedAt); err != nil {
+			t.Fatalf("scan job: %v", err)
+		}
+		got = append(got, j)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate jobs: %v", err)
+	}
+	want := []jobRow{
+		{"m1", jobKindImage, jobStatusPending, sql.NullInt64{}},
+		{"v1", jobKindVideo, jobStatusPending, sql.NullInt64{}},
+		{"v2", jobKindVideo, "done", sql.NullInt64{}},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("jobs = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("job[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestMergeFrameResultsAveragesEmbeddingsAndMaxesTags(t *testing.T) {
+	got := mergeFrameResults([]*ImageResult{
+		{
+			Tags:      []Tag{{Name: "Dog", Score: 0.6}, {Name: "beach", Score: 0.8}},
+			Embedding: []float32{1, 0},
+		},
+		nil,
+		{
+			Tags:      []Tag{{Name: "dog", Score: 0.9}, {Name: "sunset", Score: 0.7}},
+			Embedding: []float32{1, 0},
+		},
+		{
+			Tags:      []Tag{{Name: "  ", Score: 0.99}, {Name: "Beach", Score: 0.5}},
+			Embedding: []float32{0, 1},
+		},
+	})
+	if len(got.Embedding) != 2 {
+		t.Fatalf("embedding dims = %d, want 2", len(got.Embedding))
+	}
+	// Average of [1,0], [1,0], [0,1] -> [2/3, 1/3]; normalized -> [2/sqrt(5), 1/sqrt(5)].
+	const eps = 1e-5
+	if diff := got.Embedding[0] - 0.8944272; diff > eps || diff < -eps {
+		t.Fatalf("embedding[0] = %f, want ~0.894427", got.Embedding[0])
+	}
+	if diff := got.Embedding[1] - 0.4472136; diff > eps || diff < -eps {
+		t.Fatalf("embedding[1] = %f, want ~0.447214", got.Embedding[1])
+	}
+	wantTags := []Tag{{Name: "dog", Score: 0.9}, {Name: "beach", Score: 0.8}, {Name: "sunset", Score: 0.7}}
+	if len(got.Tags) != len(wantTags) {
+		t.Fatalf("tags = %+v, want %+v", got.Tags, wantTags)
+	}
+	for i, want := range wantTags {
+		if got.Tags[i].Name != want.Name || got.Tags[i].Score != want.Score {
+			t.Fatalf("tag[%d] = %+v, want %+v", i, got.Tags[i], want)
+		}
+	}
+
+	empty := mergeFrameResults(nil)
+	if len(empty.Tags) != 0 || empty.Embedding != nil {
+		t.Fatalf("empty merge = %+v", empty)
 	}
 }

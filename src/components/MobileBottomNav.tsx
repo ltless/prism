@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { SquaresFour, Lock, Trash, DotsThree, PencilSimple, Copy, Plus, Sparkle, X } from "@phosphor-icons/react";
+import { SquaresFour, Lock, Trash, DotsThree, PencilSimple, Copy, Plus, Sparkle, UsersThree, X } from "@phosphor-icons/react";
 import { m, AnimatePresence } from "motion/react";
 import { cn } from "@/core/utils/cn";
 import type { Folder as FolderType } from "@/features/media/types";
@@ -147,7 +147,14 @@ export function MobileBottomNav({ folders }: { folders: FolderType[] }) {
                   className="flex h-11 items-center gap-3 rounded-full px-3 text-muted-text hover:bg-main-text/5 hover:text-main-text"
                 >
                   <Sparkle size={16} weight="light" />
-                  <span className="text-[13px] font-medium">Similar photos</span>
+                  <span className="text-[13px] font-medium">Similar photos &amp; videos</span>
+                </Link>
+                <Link
+                  href="/dashboard/people"
+                  className="flex h-11 items-center gap-3 rounded-full px-3 text-muted-text hover:bg-main-text/5 hover:text-main-text"
+                >
+                  <UsersThree size={16} weight="light" />
+                  <span className="text-[13px] font-medium">People</span>
                 </Link>
                 <Link
                   href="/dashboard/duplicates"

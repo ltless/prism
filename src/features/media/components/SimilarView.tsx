@@ -24,7 +24,7 @@ export function SimilarView({ source, items, folders, notFound }: SimilarViewPro
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <div className="flex-1 overflow-y-auto pb-mobile-nav pt-20 md:pb-0 md:pt-24">
           <div className="mb-6 px-4 md:px-10">
-            <h1 className="text-[2rem] font-medium leading-none tracking-[-0.045em] text-main-text">Similar photos</h1>
+            <h1 className="text-[2rem] font-medium leading-none tracking-[-0.045em] text-main-text">Similar photos &amp; videos</h1>
           </div>
           <div className="flex min-h-[50vh] items-center justify-center p-6">
             <div className="flex w-full max-w-md flex-col items-center gap-5 text-center">
@@ -34,12 +34,12 @@ export function SimilarView({ source, items, folders, notFound }: SimilarViewPro
               </div>
               <div className="space-y-2">
                 <p className="text-[15px] font-medium tracking-tight text-main-text">
-                  {notFound ? "Photo not found" : "Choose a photo to start"}
+                  {notFound ? "Photo or video not found" : "Choose a photo or video to start"}
                 </p>
                 <p className="mx-auto max-w-[300px] text-[13px] leading-relaxed text-muted-text">
                   {notFound
-                    ? "This photo may have been removed or is locked in the vault."
-                    : "Open any photo in your library and choose Find similar to discover visually related shots."}
+                    ? "This item may have been removed or is locked in the vault."
+                    : "Open any photo or video in your library and choose Find similar to discover visually related items."}
                 </p>
               </div>
               <Link
@@ -65,8 +65,8 @@ export function SimilarView({ source, items, folders, notFound }: SimilarViewPro
       <div className="custom-scroll flex-1 overflow-y-auto pb-mobile-nav pt-20 md:pb-0 md:pt-24">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4 px-4 md:px-10">
           <div className="space-y-1.5">
-            <h1 className="text-[2rem] font-medium leading-none tracking-[-0.045em] text-main-text">Similar photos</h1>
-            <p className="text-[12px] text-muted-text">Visually related shots, ranked by embedding similarity.</p>
+            <h1 className="text-[2rem] font-medium leading-none tracking-[-0.045em] text-main-text">Similar photos &amp; videos</h1>
+            <p className="text-[12px] text-muted-text">Visually related photos and videos, ranked by embedding similarity.</p>
           </div>
           <Link
             href="/dashboard"
@@ -90,7 +90,7 @@ export function SimilarView({ source, items, folders, notFound }: SimilarViewPro
             />
           </div>
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-text/70">Source photo</p>
+            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-text/70">Source</p>
             <h2 className="truncate text-[15px] font-medium tracking-tight text-main-text">{source.title}</h2>
             <p className="flex items-center gap-1.5 truncate text-[12px] text-muted-text">
               {source.width && source.height ? (
@@ -116,9 +116,9 @@ export function SimilarView({ source, items, folders, notFound }: SimilarViewPro
                 <Sparkle size={32} weight="light" className="relative text-main-text/50" />
               </div>
               <div className="space-y-2">
-                <p className="text-[15px] font-medium tracking-tight text-main-text">No similar photos yet</p>
+                <p className="text-[15px] font-medium tracking-tight text-main-text">No similar photos or videos yet</p>
                 <p className="mx-auto max-w-[320px] text-[13px] leading-relaxed text-muted-text">
-                  Similar photos appear once AI indexing has embedded this photo and other images in your library. Indexing runs in the background when enabled.
+                  Similar photos and videos appear once AI indexing has embedded this item and other media in your library. Indexing runs in the background when enabled.
                 </p>
               </div>
             </div>

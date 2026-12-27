@@ -84,6 +84,43 @@ export const similarResponseSchema = z.object({
   total: z.number(),
 });
 
+export const personSchema = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  faceCount: z.number(),
+  photoCount: z.number(),
+  coverFaceId: z.string().nullable().optional(),
+});
+
+export const peopleListSchema = z.object({
+  items: z.array(personSchema).nullable().transform((items) => items ?? []),
+  total: z.number(),
+});
+
+/** GET /api/v1/people/:id - person summary plus their media items. */
+export const personDetailSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  faceCount: z.number(),
+  photoCount: z.number(),
+  coverFaceId: z.string().nullable().optional(),
+  items: z.array(mediaItemSchema).nullable().transform((items) => items ?? []),
+  total: z.number(),
+});
+
+/** POST /api/v1/people/:id/split - new person id and whether the source vanished. */
+export const personSplitResponseSchema = z.object({
+  success: z.boolean(),
+  personId: z.string(),
+  sourceDeleted: z.boolean(),
+});
+
+/** POST /api/v1/people/:id/remove - whether the source person became empty. */
+export const personRemoveResponseSchema = z.object({
+  success: z.boolean(),
+  sourceDeleted: z.boolean(),
+});
+
 export const timelineBucketSchema = z.object({
   year: z.number().int(),
   month: z.number().int().min(1).max(12),

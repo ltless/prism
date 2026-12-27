@@ -1465,7 +1465,7 @@ type fakeAIQueue struct {
 	err   error
 }
 
-func (f *fakeAIQueue) EnqueueImage(ctx context.Context, userID, mediaID string) error {
+func (f *fakeAIQueue) EnqueueMedia(ctx context.Context, userID, mediaID string) error {
 	f.calls++
 	f.user = userID
 	f.media = mediaID

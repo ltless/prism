@@ -47,6 +47,9 @@ type Pipeline struct {
 	vision *ort.Session
 	text   *ort.Session
 
+	faceDetector *ort.Session
+	faceEmbedder *ort.Session
+
 	tags      []tagDef
 	tokenizer *Tokenizer
 }
@@ -171,7 +174,35 @@ func LoadWorker(cfg Config) (*Pipeline, error) {
 	}
 	p.tags = defs
 
-	log.Printf("[ai] worker pipeline loaded (provider=%s, tags=%d)", provider, len(defs))
+	// Face models are optional: without them the worker still tags/embeds
+	// media and the People feature simply stays empty.
+	if cfg.FaceModelsAvailable() {
+		faceLevel := ort.GraphOptimizationLevelAll
+		if provider == "DirectML" {
+			faceLevel = ort.GraphOptimizationLevelBasic
+		}
+		detector, derr := p.newSession(filepath.Join(cfg.ModelsDir, filepath.FromSlash(faceDetectorModelRel)), faceLevel)
+		embedder, eerr := p.newSession(filepath.Join(cfg.ModelsDir, filepath.FromSlash(faceEmbedderModelRel)), faceLevel)
+		if derr != nil || eerr != nil {
+			if detector != nil {
+				detector.Destroy()
+			}
+			if embedder != nil {
+				embedder.Destroy()
+			}
+			if derr != nil {
+				log.Printf("[ai] face detector unavailable: %v", derr)
+			}
+			if eerr != nil {
+				log.Printf("[ai] face embedder unavailable: %v", eerr)
+			}
+		} else {
+			p.faceDetector = detector
+			p.faceEmbedder = embedder
+		}
+	}
+
+	log.Printf("[ai] worker pipeline loaded (provider=%s, tags=%d, faces=%v)", provider, len(defs), p.FacesAvailable())
 	return p, nil
 }
 
@@ -228,6 +259,14 @@ func (p *Pipeline) Close() {
 	if p.text != nil {
 		p.text.Destroy()
 		p.text = nil
+	}
+	if p.faceDetector != nil {
+		p.faceDetector.Destroy()
+		p.faceDetector = nil
+	}
+	if p.faceEmbedder != nil {
+		p.faceEmbedder.Destroy()
+		p.faceEmbedder = nil
 	}
 	if p.engine != nil {
 		p.engine.Destroy()

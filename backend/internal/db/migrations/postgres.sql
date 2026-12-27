@@ -206,6 +206,45 @@ CREATE TABLE IF NOT EXISTS ai_jobs (
 
 CREATE INDEX IF NOT EXISTS idx_ai_jobs_user_status ON ai_jobs (user_id, status, id);
 
+-- Face clustering: detected faces with ArcFace embeddings belong to media rows
+-- and are grouped into per-user people clusters. Bounding boxes are stored
+-- normalized (0..1) to the image, and embeddings are unit-normalized 512-d
+-- float32 little-endian bytes. manual marks user split/removed faces that
+-- re-indexing must preserve.
+CREATE TABLE IF NOT EXISTS people (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    centroid BYTEA NOT NULL,
+    face_count INTEGER NOT NULL DEFAULT 0,
+    created_at BIGINT NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT,
+    updated_at BIGINT NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_people_user ON people (user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS media_faces (
+    id TEXT PRIMARY KEY NOT NULL,
+    media_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    person_id TEXT,
+    bbox_x REAL NOT NULL,
+    bbox_y REAL NOT NULL,
+    bbox_w REAL NOT NULL,
+    bbox_h REAL NOT NULL,
+    score REAL NOT NULL,
+    embedding BYTEA NOT NULL,
+    manual BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at BIGINT NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+ALTER TABLE media_faces ADD COLUMN IF NOT EXISTS manual BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE INDEX IF NOT EXISTS idx_media_faces_user_person ON media_faces (user_id, person_id);
+CREATE INDEX IF NOT EXISTS idx_media_faces_user_media ON media_faces (user_id, media_id);
+
 -- ===== TENANT-AWARE COMPOSITE FKs (H-04) =====
 -- A plain FK (media.folder_id -> folders.id) allows a child row to reference
 -- a parent owned by a DIFFERENT user. RLS stops cross-tenant reads/writes on
@@ -218,6 +257,7 @@ CREATE INDEX IF NOT EXISTS idx_ai_jobs_user_status ON ai_jobs (user_id, status, 
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_folders_id_user ON folders (id, user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_media_id_user ON media (id, user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_people_id_user ON people (id, user_id);
 
 DO $$
 BEGIN
@@ -252,6 +292,14 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_jobs_media_user_fkey' AND conrelid = 'ai_jobs'::regclass) THEN
         ALTER TABLE ai_jobs ADD CONSTRAINT ai_jobs_media_user_fkey
             FOREIGN KEY (media_id, user_id) REFERENCES media(id, user_id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'media_faces_media_user_fkey' AND conrelid = 'media_faces'::regclass) THEN
+        ALTER TABLE media_faces ADD CONSTRAINT media_faces_media_user_fkey
+            FOREIGN KEY (media_id, user_id) REFERENCES media(id, user_id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'media_faces_person_user_fkey' AND conrelid = 'media_faces'::regclass) THEN
+        ALTER TABLE media_faces ADD CONSTRAINT media_faces_person_user_fkey
+            FOREIGN KEY (person_id, user_id) REFERENCES people(id, user_id) ON DELETE CASCADE;
     END IF;
 END $$;
 
@@ -310,6 +358,20 @@ ALTER TABLE ai_jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ai_jobs FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS ai_jobs_tenant_isolation ON ai_jobs;
 CREATE POLICY ai_jobs_tenant_isolation ON ai_jobs
+    USING (user_id = current_setting('app.current_user_id', true))
+    WITH CHECK (user_id = current_setting('app.current_user_id', true));
+
+ALTER TABLE people ENABLE ROW LEVEL SECURITY;
+ALTER TABLE people FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS people_tenant_isolation ON people;
+CREATE POLICY people_tenant_isolation ON people
+    USING (user_id = current_setting('app.current_user_id', true))
+    WITH CHECK (user_id = current_setting('app.current_user_id', true));
+
+ALTER TABLE media_faces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE media_faces FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS media_faces_tenant_isolation ON media_faces;
+CREATE POLICY media_faces_tenant_isolation ON media_faces
     USING (user_id = current_setting('app.current_user_id', true))
     WITH CHECK (user_id = current_setting('app.current_user_id', true));
 

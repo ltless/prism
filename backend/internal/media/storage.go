@@ -512,6 +512,41 @@ func serveRange(c echo.Context, stream *DecryptStream, contentType string) error
 	return nil
 }
 
+// LoadThumbnailForMedia returns the decrypted JPEG thumbnail bytes for a
+// stored media file path. Used by face-crop serving so avatars come from the
+// already-small plaintext thumbnail instead of decrypting the original.
+func (s *Storage) LoadThumbnailForMedia(userID, filePath string) ([]byte, error) {
+	base := filepath.Base(filePath)
+	ext := filepath.Ext(base)
+	hash := strings.TrimSuffix(base, ext)
+	if hash == "" || hash == "." || hash == ".." || strings.ContainsAny(hash, `/\`) {
+		return nil, fmt.Errorf("invalid media filename")
+	}
+	thumbDir, err := filepath.Abs(s.thumbDir(userID))
+	if err != nil {
+		return nil, fmt.Errorf("resolve thumb dir: %w", err)
+	}
+	absPath, err := filepath.Abs(filepath.Join(thumbDir, hash+".jpg"))
+	if err != nil {
+		return nil, fmt.Errorf("resolve thumb path: %w", err)
+	}
+	if !containedIn(absPath, thumbDir) {
+		return nil, fmt.Errorf("invalid thumbnail path")
+	}
+	data, err := os.ReadFile(absPath)
+	if err != nil {
+		return nil, err
+	}
+	if !IsEncrypted(data) {
+		return data, nil
+	}
+	var buf bytes.Buffer
+	if err := s.masterKey.DecryptFromFile(&buf, bytes.NewReader(data)); err != nil {
+		return nil, fmt.Errorf("decrypt thumbnail: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
 func (s *Storage) ServeThumbnail(c echo.Context, userID, filename string) error {
 	// Thumbnail names are plain basenames (<hash>.<ext>). Reject separators
 	// explicitly so Windows-style paths behave like POSIX ones and can never

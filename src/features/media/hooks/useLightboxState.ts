@@ -79,11 +79,14 @@ export function useLightboxState({ isVideo, isInfoOpen, onClose, onToggleInfo, o
 
   // Swipe navigation
   const swipeState = useRef<{ startX: number; startY: number } | null>(null);
-  const SWIPE_THRESHOLD = 30;
+  const SWIPE_THRESHOLD = 48;
 
   const handleTouchStart = (e: React.TouchEvent) => {
     showControls();
-    if (isVideo) return;
+    if (isVideo || e.touches.length > 1) {
+      swipeState.current = null;
+      return;
+    }
     const touch = e.touches[0];
     swipeState.current = { startX: touch.clientX, startY: touch.clientY };
   };

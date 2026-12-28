@@ -27,7 +27,7 @@ function NavArrow({ direction, visible, onClick, isInfoOpen }: NavArrowProps) {
           exit={{ opacity: 0, x: isPrev ? -16 : 16 }}
           transition={SPRING}
           className={cn(
-            "absolute top-1/2 z-20 -translate-y-1/2",
+            "absolute top-1/2 z-20 hidden -translate-y-1/2 md:block",
             isPrev ? "left-3 md:left-6" : cn("right-3", isInfoOpen ? "md:right-[380px]" : "md:right-6"),
           )}
         >
@@ -70,15 +70,15 @@ function TopBar({ visible, title, mediaUrl, isInfoOpen, onClose, onEdit, onFindS
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -18 }}
           transition={SPRING}
-          className="absolute top-4 md:top-6 left-0 right-0 z-20 flex items-center justify-between gap-3 px-3 md:px-6 pointer-events-none"
+          className="absolute top-[max(0.75rem,env(safe-area-inset-top))] md:top-6 left-0 right-0 z-20 flex items-center justify-between gap-2 md:gap-3 px-3 md:px-6 pointer-events-none"
         >
-          <ChromeIsland className="min-w-0 max-w-[58%]">
+          <ChromeIsland className="min-w-0 flex-1 md:flex-none md:max-w-[58%]">
             <IslandButton onClick={onClose} aria-label="Close" className="shrink-0">
               <X size={16} weight="light" />
             </IslandButton>
             <h2
               id="lightbox-title"
-              className="truncate pr-4 pl-1 text-[13px] font-medium tracking-[-0.01em] text-white/85 pointer-events-none"
+              className="truncate pr-2 pl-1 text-[13px] font-medium tracking-[-0.01em] text-white/85 pointer-events-none md:pr-4"
             >
               {title}
             </h2>
@@ -141,7 +141,7 @@ function CounterPill({ visible, current, total }: { visible: boolean; current: n
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 14 }}
           transition={SPRING}
-          className="absolute bottom-5 left-1/2 z-20 -translate-x-1/2 pointer-events-none"
+          className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-20 -translate-x-1/2 pointer-events-none md:bottom-5"
         >
           <div className="rounded-full bg-[#0c0c0e] px-3.5 py-1.5 text-[11px] tabular-nums tracking-[0.14em] text-white/70 ring-1 ring-white/12">
             {String(current + 1).padStart(2, "0")}

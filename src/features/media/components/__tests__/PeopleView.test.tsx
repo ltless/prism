@@ -5,7 +5,10 @@ import { PeopleView } from "../PeopleView";
 import type { Folder, MediaItem, PersonDetail, PersonSummary } from "../../types";
 import {
   deletePersonAction,
+  fetchMergeCandidatesAction,
+  fetchPeoplePageAction,
   mergePeopleAction,
+  movePersonMediaAction,
   reclusterPeopleAction,
   removePersonMediaAction,
   renamePersonAction,
@@ -64,6 +67,9 @@ vi.mock("../Lightbox", () => ({
 vi.mock("../../services/peopleActions", () => ({
   renamePersonAction: vi.fn(),
   mergePeopleAction: vi.fn(),
+  movePersonMediaAction: vi.fn(),
+  fetchMergeCandidatesAction: vi.fn(),
+  fetchPeoplePageAction: vi.fn(),
   splitPersonMediaAction: vi.fn(),
   removePersonMediaAction: vi.fn(),
   reclusterPeopleAction: vi.fn(),
@@ -112,6 +118,15 @@ describe("PeopleView", () => {
     vi.clearAllMocks();
     vi.mocked(renamePersonAction).mockResolvedValue({ success: true });
     vi.mocked(mergePeopleAction).mockResolvedValue({ success: true, targetId: "p2" });
+    vi.mocked(fetchMergeCandidatesAction).mockResolvedValue({
+      success: true,
+      items: [{ ...bob, similarity: 0.82, clusterMatch: true }],
+    });
+    vi.mocked(movePersonMediaAction).mockResolvedValue({
+      success: true,
+      sourceDeleted: false,
+      targetId: "p2",
+    });
     vi.mocked(splitPersonMediaAction).mockResolvedValue({
       success: true,
       personId: "p-new",
@@ -234,6 +249,93 @@ describe("PeopleView", () => {
 
     await waitFor(() => {
       expect(mergePeopleAction).toHaveBeenCalledWith("p1", "p2");
+    });
+    await waitFor(() => {
+      expect(routerPush).toHaveBeenCalledWith("/dashboard/people?person=p2");
+      expect(routerRefresh).toHaveBeenCalled();
+    });
+  });
+
+  it("ranks merge candidates by similarity when the merge dialog opens", async () => {
+    const carol: PersonSummary = { id: "p3", name: "Carol", faceCount: 1, photoCount: 1, coverFaceId: null };
+    vi.mocked(fetchMergeCandidatesAction).mockResolvedValue({
+      success: true,
+      items: [
+        { ...bob, similarity: 0.2, clusterMatch: false },
+        { ...alice, similarity: 1 },
+        { ...carol, similarity: 0.78, clusterMatch: true },
+      ],
+    });
+    const { getByRole, findByText } = render(
+      <PeopleView people={[alice, bob, carol]} detail={detail} folders={folders} />,
+    );
+
+    fireEvent.click(getByRole("button", { name: "Merge" }));
+    expect(await findByText(/78% · likely match/)).toBeTruthy();
+    expect(await findByText(/20% similar/)).toBeTruthy();
+    const dialog = getByRole("dialog", { name: "Merge person" });
+    const radios = within(dialog).getAllByRole("radio");
+    // Carol is most similar, Bob least; current person is excluded.
+    await waitFor(() => {
+      expect(radios[0].getAttribute("value")).toBe("p3");
+    });
+    expect(radios[radios.length - 1].getAttribute("value")).toBe("p2");
+  });
+
+  it("includes ranked merge candidates beyond the loaded people page", async () => {
+    const carol: PersonSummary = { id: "p3", name: "Carol", faceCount: 1, photoCount: 1, coverFaceId: null };
+    vi.mocked(fetchMergeCandidatesAction).mockResolvedValue({
+      success: true,
+      items: [
+        { ...carol, similarity: 0.9, clusterMatch: true },
+        { ...alice, similarity: 1 },
+      ],
+    });
+    const { getByRole } = render(
+      <PeopleView people={[alice, bob]} peopleTotal={2} detail={detail} folders={folders} />,
+    );
+
+    fireEvent.click(getByRole("button", { name: "Merge" }));
+    const dialog = getByRole("dialog", { name: "Merge person" });
+    await waitFor(() => {
+      const radios = within(dialog).getAllByRole("radio");
+      expect(radios.map((r) => r.getAttribute("value"))).toEqual(["p3", "p2"]);
+    });
+  });
+
+  it("loads more people from the move dialog when the list is paged", async () => {
+    vi.mocked(fetchPeoplePageAction).mockResolvedValue({
+      success: true,
+      items: [bob],
+      total: 2,
+      hasMore: false,
+    });
+    const { getByRole, findByRole } = render(
+      <PeopleView people={[alice]} peopleTotal={2} peopleHasMore detail={detail} folders={folders} />,
+    );
+
+    fireEvent.click(getByRole("button", { name: "Move Beach day to another person" }));
+    const dialog = getByRole("dialog", { name: "Move photo to another person" });
+    expect(within(dialog).queryByRole("radio")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Load more people/ }));
+    await waitFor(() => {
+      expect(fetchPeoplePageAction).toHaveBeenCalledWith(2);
+    });
+    expect((await findByRole("radio", { name: /Unnamed person/ })).getAttribute("value")).toBe("p2");
+  });
+
+  it("moves a photo to another person", async () => {
+    const { getByRole } = render(
+      <PeopleView people={[alice, bob]} detail={detail} folders={folders} />,
+    );
+
+    fireEvent.click(getByRole("button", { name: "Move Beach day to another person" }));
+    const dialog = getByRole("dialog", { name: "Move photo to another person" });
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Unnamed person/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move" }));
+
+    await waitFor(() => {
+      expect(movePersonMediaAction).toHaveBeenCalledWith("p1", "m1", "p2");
     });
     await waitFor(() => {
       expect(routerPush).toHaveBeenCalledWith("/dashboard/people?person=p2");

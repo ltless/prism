@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import type { MediaItem } from "../../types";
+import { fileUrl } from "../../utils/mediaUrls";
 
 interface CompareImageAreaProps {
   item: MediaItem;
@@ -56,7 +57,7 @@ export function CompareImageArea({ item, zoom, position, isDragging, containerRe
         }}
       >
         <Image
-          src={`/api/v1/media/files/${item.filePath}`}
+          src={fileUrl(item.filePath)}
           alt={item.title}
           width={800}
           height={600}

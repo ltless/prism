@@ -49,11 +49,7 @@ func (s *Service) GetDuplicates(ctx context.Context, userID string, includeVault
 	}
 	defer tdb.Close()
 
-	selectCols := `id, title, file_path, mime_type, size, width, height, hash,
-		folder_id, is_favorite, is_trash, is_vault, captured_at, updated_at, created_at,
-		metadata, duration, transcode_status`
-
-	exactGroups, exactHashes, err := s.queryExactDuplicates(ctx, tdb, userID, selectCols, includeVault)
+	exactGroups, exactHashes, err := s.queryExactDuplicates(ctx, tdb, userID, mediaSelectCols, includeVault)
 	if err != nil {
 		return nil, err
 	}

@@ -46,20 +46,20 @@ func main() {
 		log.Fatalf("invalid encryption master key: %v", err)
 	}
 
-	e, closeAI := api.New(global, tenantPool, jwt, cfg, masterKey)
-	defer closeAI()
-	startOrphanSweep(global.DB, tenantPool, mw.NewStorage(cfg.StoragePath, masterKey))
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	app := api.New(global, tenantPool, jwt, cfg, masterKey)
+	defer app.Close()
+	startOrphanSweep(ctx, global.DB, tenantPool, mw.NewStorage(cfg.StoragePath, masterKey), app.RequeuePendingMedia, app.RunTrashRetention)
 
 	serverErr := make(chan error, 1)
 	go func() {
 		log.Printf("Starting server on :%s", cfg.Port)
-		e.Server.ReadTimeout = 30 * time.Second
-		e.Server.WriteTimeout = 60 * time.Second
-		e.Server.IdleTimeout = 120 * time.Second
-		if err := e.Start(":" + cfg.Port); err != nil && err != http.ErrServerClosed {
+		app.Echo.Server.ReadTimeout = 30 * time.Second
+		app.Echo.Server.WriteTimeout = 60 * time.Second
+		app.Echo.Server.IdleTimeout = 120 * time.Second
+		if err := app.Echo.Start(":" + cfg.Port); err != nil && err != http.ErrServerClosed {
 			serverErr <- err
 			return
 		}
@@ -78,7 +78,7 @@ func main() {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := e.Shutdown(shutdownCtx); err != nil {
+	if err := app.Echo.Shutdown(shutdownCtx); err != nil {
 		log.Printf("Server forced to shutdown: %v", err)
 	}
 }

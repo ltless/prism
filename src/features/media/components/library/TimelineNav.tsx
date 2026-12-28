@@ -74,7 +74,7 @@ export function TimelineNav({
     <div
       ref={navRef}
       aria-busy={loadingKey !== null}
-      className="glass-pill timeline-nav-in sticky top-[calc(max(0.75rem,env(safe-area-inset-top))-1.5rem)] z-30 mb-4 flex w-fit max-w-[min(100%,30rem)] items-center rounded-full py-1.5 pl-3.5 pr-1.5 md:top-[-1.25rem]"
+      className="glass-pill timeline-nav-in relative z-30 mb-4 flex w-fit max-w-[min(100%,30rem)] items-center rounded-full py-1.5 pl-3.5 pr-1.5 md:sticky md:top-[-1.25rem]"
     >
       <div className="flex h-9 min-w-0 items-center gap-2">
         <div className="flex min-w-0 shrink-0 items-baseline gap-1.5 pr-0.5">

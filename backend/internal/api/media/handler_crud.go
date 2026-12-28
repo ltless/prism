@@ -3,14 +3,13 @@ package media
 import (
 	"encoding/json"
 	"github.com/labstack/echo/v4"
-	"github.com/ltless/prism/internal/auth"
 	"log"
 	"net/http"
 	"strconv"
 )
 
 func (h *Handler) List(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -38,17 +37,18 @@ func (h *Handler) List(c echo.Context) error {
 		}
 	}
 
-	resp, err := h.svc.List(c.Request().Context(), claims.UserID, fID, favorites, trash, vault, dedup, search, page, limit)
+	sort := normalizeSort(c.QueryParam("sort"))
+	resp, err := h.svc.ListWithSort(c.Request().Context(), claims.UserID, fID, favorites, trash, vault, dedup, search, page, limit, sort, c.QueryParam("cursor"))
 	if err != nil {
 		log.Printf("MediaList error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("List", err)
 	}
 
 	return c.JSON(http.StatusOK, resp)
 }
 
 func (h *Handler) Get(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func (h *Handler) Get(c echo.Context) error {
 }
 
 func (h *Handler) Delete(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -98,7 +98,7 @@ type mediaUpdateBody struct {
 }
 
 func (h *Handler) Update(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -122,7 +122,7 @@ func (h *Handler) Update(c echo.Context) error {
 	}
 
 	if err := h.svc.Update(c.Request().Context(), claims.UserID, id, updates); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("Update", err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]bool{"success": true})

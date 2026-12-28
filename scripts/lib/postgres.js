@@ -260,23 +260,65 @@ class Postgres {
   }
 
   applySchema() {
-    const tableCheck = this.pgQuery("SELECT to_regclass('public.users');");
-    if (!tableCheck.ok) {
-      throw new SetupError(`failed to inspect database schema: ${tableCheck.error}`);
+    const migrationsDir = path.join(ROOT, 'backend/internal/db/migrations');
+    const migrationFiles = fs.readdirSync(migrationsDir)
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
+    if (migrationFiles.length === 0) {
+      throw new SetupError(`no migration files found in ${migrationsDir}`);
     }
 
-    if (tableCheck.value && tableCheck.value !== '') {
-      ok('schema already exists (users table found)');
-      return;
+    const ledgerSql = 'CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW());';
+    const ledgerResult = this.psqlSync([], { input: `${ledgerSql}\n`, stdio: ['pipe', 'inherit', 'inherit'] });
+    if (ledgerResult.status !== 0) {
+      throw new SetupError('failed to create migration ledger. verify the prism role owns the database and postgres is running.');
     }
 
-    const migrationPath = path.join(ROOT, 'backend/internal/db/migrations/postgres.sql');
-    const migrationSql = fs.readFileSync(migrationPath, 'utf8');
-    const schemaResult = this.psqlSync([], { input: migrationSql, stdio: ['pipe', 'inherit', 'inherit'] });
-    if (schemaResult.status !== 0) {
-      throw new SetupError('schema push failed. verify the prism role owns the database and postgres is running.');
+    const appliedRes = this.pgQuery('SELECT name FROM schema_migrations;');
+    if (!appliedRes.ok) {
+      throw new SetupError(`failed to read migration ledger: ${appliedRes.error}`);
     }
-    ok('schema applied');
+    const applied = new Set(appliedRes.value ? appliedRes.value.split(/\r?\n/).filter(Boolean) : []);
+
+    // Match the Go runner's legacy handling: a database that pre-dates the
+    // numbered migrations has the old baseline ledger row and already has all
+    // current DDL; record the numbered set so old one-shot fixes are not replayed.
+    const hasNumbered = migrationFiles.some((name) => applied.has(name));
+    if (!hasNumbered) {
+      const tableCheck = this.pgQuery("SELECT to_regclass('public.users');");
+      if (!tableCheck.ok) {
+        throw new SetupError(`failed to inspect database schema: ${tableCheck.error}`);
+      }
+      if (tableCheck.value && applied.has('f6_storage_limit_zero_to_null')) {
+        const recordSql = migrationFiles
+          .map((file) => `INSERT INTO schema_migrations (name) VALUES ('${file.replace(/'/g, "''")}') ON CONFLICT (name) DO NOTHING;`)
+          .join('\n');
+        const recordRes = this.pgExec(recordSql);
+        if (!recordRes.ok) {
+          throw new SetupError(`failed to mark legacy migrations: ${recordRes.error}`);
+        }
+        ok(`schema already exists (marked ${migrationFiles.length} migrations as applied)`);
+        return;
+      }
+    }
+
+    let appliedCount = 0;
+    for (const file of migrationFiles) {
+      if (applied.has(file)) continue;
+      const migrationSql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+      const escaped = file.replace(/'/g, "''");
+      const input = `BEGIN;
+${migrationSql}
+INSERT INTO schema_migrations (name) VALUES ('${escaped}') ON CONFLICT (name) DO NOTHING;
+COMMIT;
+`;
+      const schemaResult = this.psqlSync([], { input, stdio: ['pipe', 'inherit', 'inherit'] });
+      if (schemaResult.status !== 0) {
+        throw new SetupError(`schema push failed on ${file}. verify the prism role owns the database and postgres is running.`);
+      }
+      appliedCount++;
+    }
+    ok(appliedCount > 0 ? `schema applied (${appliedCount} migrations)` : 'schema already up to date');
   }
 
   ensureAdmin(username, password) {

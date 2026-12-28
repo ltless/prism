@@ -7,6 +7,7 @@ interface SearchFilters {
  dateFrom?: string | null;
  dateTo?: string | null;
  mode?: "name" | "describe" | null;
+ dateField?: "captured" | "uploaded" | null;
 }
 
 export function useMediaSearch(q: string | null, activeFolderId: string | null, filters?: SearchFilters) {

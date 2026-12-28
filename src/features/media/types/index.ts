@@ -67,10 +67,22 @@ export interface PersonSummary {
   coverFaceId?: string | null;
 }
 
+export interface PersonMergeCandidate extends PersonSummary {
+  similarity: number;
+  clusterMatch?: boolean;
+}
+
 export interface PersonDetail extends PersonSummary {
   items: MediaItem[];
   total: number;
+  page?: number;
+  limit?: number;
+  hasMore?: boolean;
 }
+
+export const PEOPLE_PAGE_SIZE = 60;
+
+export type MediaSort = "timeline" | "newest" | "oldest" | "title" | "largest" | "smallest";
 
 export interface SmartFolderFilter {
   categories: string[];

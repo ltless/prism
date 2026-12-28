@@ -3,7 +3,6 @@ package media
 import (
 	"fmt"
 	"github.com/labstack/echo/v4"
-	"github.com/ltless/prism/internal/auth"
 	"log"
 	"net/http"
 	"sync"
@@ -26,7 +25,7 @@ func requireBulkIDs(ids []string) error {
 }
 
 func (h *Handler) BulkMove(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -51,7 +50,7 @@ func (h *Handler) BulkMove(c echo.Context) error {
 }
 
 func (h *Handler) BulkFavorite(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -66,13 +65,13 @@ func (h *Handler) BulkFavorite(c echo.Context) error {
 		return err
 	}
 	if err := h.svc.BulkSetField(c.Request().Context(), claims.UserID, body.MediaIDs, FieldFavorite, body.IsFavorite); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("BulkFavorite", err)
 	}
 	return c.JSON(http.StatusOK, map[string]bool{"success": true})
 }
 
 func (h *Handler) BulkTrash(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -86,14 +85,14 @@ func (h *Handler) BulkTrash(c echo.Context) error {
 		return err
 	}
 	if err := h.svc.BulkSetField(c.Request().Context(), claims.UserID, body.MediaIDs, FieldTrash, true); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("BulkTrash", err)
 	}
 	h.audit.Event(c.Request().Context(), claims.UserID, "bulk_trash", fmt.Sprintf("ids=%d", len(body.MediaIDs)), true, c.RealIP(), "")
 	return c.JSON(http.StatusOK, map[string]bool{"success": true})
 }
 
 func (h *Handler) BulkRestore(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -107,7 +106,7 @@ func (h *Handler) BulkRestore(c echo.Context) error {
 		return err
 	}
 	if err := h.svc.BulkSetField(c.Request().Context(), claims.UserID, body.MediaIDs, FieldTrash, false); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("BulkRestore", err)
 	}
 	h.audit.Event(c.Request().Context(), claims.UserID, "bulk_restore", fmt.Sprintf("ids=%d", len(body.MediaIDs)), true, c.RealIP(), "")
 	return c.JSON(http.StatusOK, map[string]bool{"success": true})
@@ -158,13 +157,13 @@ func (h *Handler) deleteFileLogged(userID, filePath string) {
 }
 
 func (h *Handler) EmptyTrash(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
 	items, err := h.svc.EmptyTrash(c.Request().Context(), claims.UserID)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("EmptyTrash", err)
 	}
 	h.audit.Event(c.Request().Context(), claims.UserID, "empty_trash", fmt.Sprintf("items=%d", len(items)), true, c.RealIP(), "")
 	// File cleanup runs off the request path with bounded concurrency — see
@@ -174,7 +173,7 @@ func (h *Handler) EmptyTrash(c echo.Context) error {
 }
 
 func (h *Handler) BulkVault(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -197,7 +196,7 @@ func (h *Handler) BulkVault(c echo.Context) error {
 		}
 	}
 	if err := h.svc.BulkSetField(c.Request().Context(), claims.UserID, body.MediaIDs, FieldVault, body.IsVault); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("BulkVault", err)
 	}
 	h.audit.Event(c.Request().Context(), claims.UserID, "bulk_vault", fmt.Sprintf("ids=%d toVault=%v", len(body.MediaIDs), body.IsVault), true, c.RealIP(), "")
 	return c.JSON(http.StatusOK, map[string]bool{"success": true})

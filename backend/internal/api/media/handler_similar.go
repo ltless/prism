@@ -6,13 +6,12 @@ import (
 	"strconv"
 
 	"github.com/labstack/echo/v4"
-	"github.com/ltless/prism/internal/auth"
 )
 
 // Similar returns media ranked by visual similarity to the given item using
 // stored CLIP embeddings.
 func (h *Handler) Similar(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -34,7 +33,7 @@ func (h *Handler) Similar(c echo.Context) error {
 	resp, err := h.svc.FindSimilar(ctx, claims.UserID, id, unlocked, limit)
 	if err != nil {
 		log.Printf("Similar error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("Similar", err)
 	}
 	return c.JSON(http.StatusOK, resp)
 }

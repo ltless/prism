@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { X, MagnifyingGlass } from "@phosphor-icons/react";
 import { MediaItem } from "../../types";
+import { thumbUrl } from "../../utils/mediaUrls";
 
 interface LibraryPickerProps {
   onSelect: (item: MediaItem) => void;
@@ -110,7 +111,7 @@ export function LibraryPicker({ onSelect, onClose }: LibraryPickerProps) {
                 aria-label={`Select ${item.title || "image"}`}
                 className="relative aspect-square rounded-2xl overflow-hidden ring-1 ring-white/10 hover:ring-white/50 cursor-pointer"
               >
-                <Image src={`/api/v1/media/files/${item.filePath}?thumb=1`} alt={item.title} fill loading="lazy" decoding="async" sizes="(max-width: 560px) 20vw, 96px" className="w-full h-full object-cover" unoptimized />
+                <Image src={thumbUrl(item.filePath)} alt={item.title} fill loading="lazy" decoding="async" sizes="(max-width: 560px) 20vw, 96px" className="w-full h-full object-cover" unoptimized />
               </button>
             ))}
           </div>

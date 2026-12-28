@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/ltless/prism/internal/db/migrations"
 )
 
 // testDBURL is the connection string for the PostgreSQL test database.
@@ -264,10 +266,7 @@ func swapUser(rawURL, user, password string) string {
 	return rawURL[:scheme+3] + user + ":" + password + rawURL[at:]
 }
 
-// runMigrations executes the schema SQL to ensure all tables exist.
+// runMigrations applies the same numbered migrations as the server.
 func runMigrations(db *sql.DB) error {
-	if _, err := db.Exec(schemaSQL); err != nil {
-		return fmt.Errorf("exec migration: %w", err)
-	}
-	return nil
+	return migrations.Apply(db)
 }

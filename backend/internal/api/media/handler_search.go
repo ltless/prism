@@ -2,7 +2,6 @@ package media
 
 import (
 	"github.com/labstack/echo/v4"
-	"github.com/ltless/prism/internal/auth"
 	"log"
 	"net/http"
 	"strconv"
@@ -10,7 +9,7 @@ import (
 )
 
 func (h *Handler) BatchTranscodeStatus(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -23,7 +22,7 @@ func (h *Handler) BatchTranscodeStatus(c echo.Context) error {
 	statuses, err := h.svc.BatchTranscodeStatus(c.Request().Context(), claims.UserID, body.IDs)
 	if err != nil {
 		log.Printf("BatchTranscodeStatus error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("BatchTranscodeStatus", err)
 	}
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"statuses": statuses,
@@ -31,7 +30,7 @@ func (h *Handler) BatchTranscodeStatus(c echo.Context) error {
 }
 
 func (h *Handler) Search(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -44,6 +43,8 @@ func (h *Handler) Search(c echo.Context) error {
 		// "name" matches the file title only. Anything else (the default)
 		// also matches AI tags stored in metadata.
 		NameOnly: c.QueryParam("mode") == "name",
+		Sort:      normalizeSort(c.QueryParam("sort")),
+		DateField: c.QueryParam("date_field"),
 	}
 
 	folderID := c.QueryParam("folder_id")
@@ -72,50 +73,50 @@ func (h *Handler) Search(c echo.Context) error {
 
 	resp, err := h.svc.Search(c.Request().Context(), claims.UserID, params)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("Search", err)
 	}
 
 	return c.JSON(http.StatusOK, resp)
 }
 
 func (h *Handler) CountTagged(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
 	res, err := h.svc.CountTagged(c.Request().Context(), claims.UserID)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("CountTagged", err)
 	}
 	return c.JSON(http.StatusOK, res)
 }
 
 func (h *Handler) AIStatus(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
 	res, err := h.svc.AIStatus(c.Request().Context(), claims.UserID)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("AIStatus", err)
 	}
 	return c.JSON(http.StatusOK, res)
 }
 
 func (h *Handler) CountScored(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
 	res, err := h.svc.CountScored(c.Request().Context(), claims.UserID)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("CountScored", err)
 	}
 	return c.JSON(http.StatusOK, res)
 }
 
 func (h *Handler) Dashboard(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -135,10 +136,7 @@ func (h *Handler) Dashboard(c echo.Context) error {
 	}
 	favorites := c.QueryParam("is_favorite") == "true"
 
-	sort := c.QueryParam("sort")
-	if sort != "timeline" {
-		sort = ""
-	}
+	sort := normalizeSort(c.QueryParam("sort"))
 	params := DashboardParams{
 		FolderID:     fID,
 		IsFavorite:   favorites,
@@ -149,6 +147,7 @@ func (h *Handler) Dashboard(c echo.Context) error {
 		SummaryOnly:  c.QueryParam("summary") == "true",
 		Timezone:     c.QueryParam("tz"),
 		IncludeVault: h.vaultMgr.Unlocked(c, claims.UserID),
+		Cursor:       c.QueryParam("cursor"),
 	}
 
 	smart := c.QueryParam("smart") == "true"
@@ -164,21 +163,21 @@ func (h *Handler) Dashboard(c echo.Context) error {
 	resp, err := h.svc.GetDashboard(c.Request().Context(), claims.UserID, params)
 	if err != nil {
 		log.Printf("Dashboard error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("Dashboard", err)
 	}
 
 	return c.JSON(http.StatusOK, resp)
 }
 
 func (h *Handler) Duplicates(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
 	resp, err := h.svc.GetDuplicates(c.Request().Context(), claims.UserID, h.vaultMgr.Unlocked(c, claims.UserID))
 	if err != nil {
 		log.Printf("Duplicates error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("Duplicates", err)
 	}
 	return c.JSON(http.StatusOK, resp)
 }

@@ -1,17 +1,19 @@
 import MediaLibraryClient from "@/features/media/components/MediaLibraryClient";
+import { normalizeMediaSort } from "@/features/media/utils/sort";
 import { auth } from "@/auth";
 import { goFetch } from "@/lib/api";
 import { mapMedia, type GoMedia } from "@/types/goApi";
 import { getDashboardFolders } from "./folders";
 
 type PageProps = {
-  searchParams: Promise<{ f?: string; page?: string; v?: string }>;
+  searchParams: Promise<{ f?: string; page?: string; v?: string; sort?: string }>;
 };
 
 type DashboardResponse = {
   items: GoMedia[];
   total: number;
   folderCounts: Record<string, number>;
+  nextCursor?: string;
 };
 
 export default async function DashboardPage({ searchParams }: PageProps) {
@@ -20,6 +22,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
 
   const sp = await searchParams;
   const view = sp.v ?? null;
+  const sort = normalizeMediaSort(sp.sort);
   const isFav = view === "favorite";
   const timelineView = view === "timeline";
   // Timeline is the whole library at root; a stray folder param must not scope it.
@@ -31,7 +34,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
     dedup: "true",
     page: "1",
     limit: "200",
-    sort: "timeline",
+    sort,
   });
   if (allFoldersScope) params.set("all_folders", "true");
   else if (activeFolderId) params.set("folder_id", activeFolderId);
@@ -54,7 +57,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       categories: smartFilter.categories.join(","),
       page: "1",
       limit: "200",
-      sort: "timeline",
+      sort,
     });
     itemsRes = await goFetch<DashboardResponse>(`/api/v1/media/dashboard?${smartParams}`);
   }
@@ -63,6 +66,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
     <MediaLibraryClient
       initialItems={(itemsRes.items ?? []).map(mapMedia)}
       total={itemsRes.total ?? 0}
+      initialCursor={itemsRes.nextCursor ?? ""}
       initialFolderId={timelineView ? null : activeFolderId}
       initialFavorite={isFav}
       initialSmartFilter={smartFilterUsed}

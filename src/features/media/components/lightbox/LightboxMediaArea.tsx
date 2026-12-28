@@ -33,9 +33,9 @@ export function LightboxMediaArea({
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.985 }}
           transition={FADE}
-          className="max-w-full max-h-full rounded-[1.35rem] p-1.5 ring-1 ring-white/10 bg-white/4"
+          className="max-w-full max-h-full overflow-hidden rounded-none md:rounded-[1.35rem] md:p-1.5 md:ring-1 md:ring-white/10 md:bg-white/4"
         >
-          <VideoPlayer src={mediaUrl} autoPlay className="max-w-full max-h-full rounded-[calc(1.35rem-0.375rem)]" />
+          <VideoPlayer src={mediaUrl} autoPlay className="max-w-full max-h-full rounded-none md:rounded-[calc(1.35rem-0.375rem)]" />
         </m.div>
       ) : imgError ? (
         <m.div
@@ -70,7 +70,7 @@ export function LightboxMediaArea({
               <div className="h-16 w-24 rounded-2xl bg-white/5 ring-1 ring-white/8 animate-pulse" />
             </div>
           )}
-          <div className="rounded-[1.35rem] p-1.5 ring-1 ring-white/10 bg-white/4">
+          <div className="rounded-none p-0 ring-0 bg-transparent md:rounded-[1.35rem] md:p-1.5 md:ring-1 md:ring-white/10 md:bg-white/4">
             <m.img
               src={mediaUrl}
               alt={itemTitle}
@@ -82,7 +82,7 @@ export function LightboxMediaArea({
               animate={{ opacity: imgLoaded ? 1 : 0 }}
               transition={FADE}
               className={cn(
-                "max-h-[calc(100dvh-7.5rem)] max-w-[calc(100vw-2.5rem)] object-contain select-none rounded-[calc(1.35rem-0.375rem)]",
+                "max-h-[100dvh] max-w-[100dvw] object-contain select-none rounded-none md:max-h-[calc(100dvh-7.5rem)] md:max-w-[calc(100vw-8rem)] md:rounded-[calc(1.35rem-0.375rem)]",
                 isInfoOpen ? "md:max-w-[calc(100vw-8rem-380px)]" : "md:max-w-[calc(100vw-8rem)]",
               )}
             />

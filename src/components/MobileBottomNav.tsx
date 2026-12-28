@@ -34,9 +34,9 @@ export function MobileBottomNav({ folders }: { folders: FolderType[] }) {
     <>
       <nav
         aria-label="Primary"
-        className="md:hidden fixed bottom-0 inset-x-0 z-mobile-sidebar px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pointer-events-none"
+        className="md:hidden fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-mobile-sidebar flex justify-center px-4 pointer-events-none"
       >
-        <div className="glass-pill pointer-events-auto flex h-16 items-center justify-around rounded-full p-1.5">
+        <div className="glass-pill pointer-events-auto flex items-center gap-0.5 rounded-full p-1.5">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = tab.match(pathname);
@@ -45,12 +45,12 @@ export function MobileBottomNav({ folders }: { folders: FolderType[] }) {
                 key={tab.id}
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
-                className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1"
+                className="flex h-12 w-14 flex-col items-center justify-center gap-0.5 rounded-full"
               >
                 <span
                   className={cn(
-                    "flex h-7 w-7 items-center justify-center rounded-full",
-                    active ? "bg-main-text text-app-bg" : "text-muted-text",
+                    "relative flex h-6 w-6 items-center justify-center rounded-full",
+                    active ? "text-app-bg" : "text-muted-text",
                   )}
                 >
                   {active ? (
@@ -62,9 +62,9 @@ export function MobileBottomNav({ folders }: { folders: FolderType[] }) {
                       className="absolute inset-0 rounded-full bg-main-text"
                     />
                   ) : null}
-                  <Icon size={16} weight={active ? "fill" : "light"} className={cn("relative", active && "text-app-bg")} />
+                  <Icon size={15} weight={active ? "fill" : "light"} className="relative" />
                 </span>
-                <span className={cn("text-[10px] font-medium tracking-[-0.01em]", active ? "text-main-text" : "text-muted-text")}>
+                <span className={cn("text-[10px] font-medium leading-none tracking-[-0.01em]", active ? "text-main-text" : "text-muted-text")}>
                   {tab.label}
                 </span>
               </Link>
@@ -76,12 +76,12 @@ export function MobileBottomNav({ folders }: { folders: FolderType[] }) {
             onClick={() => setMoreOpen(true)}
             aria-label="More options"
             aria-expanded={moreOpen}
-            className="flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full py-1"
+            className="flex h-12 w-14 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-full text-muted-text">
-              <DotsThree size={16} weight="light" />
+            <span className="relative flex h-6 w-6 items-center justify-center rounded-full text-muted-text">
+              <DotsThree size={15} weight="light" />
             </span>
-            <span className="text-[10px] font-medium text-muted-text">More</span>
+            <span className="text-[10px] font-medium leading-none text-muted-text">More</span>
           </button>
         </div>
       </nav>

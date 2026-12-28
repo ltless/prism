@@ -13,6 +13,7 @@ interface MediaLibraryClientProps {
   initialItems: MediaItem[];
   folders: FolderType[];
   total?: number;
+  initialCursor?: string;
   initialFolderId?: string | null;
   initialFavorite?: boolean;
   initialSmartFilter?: { categories: string[]; minScore: number } | null;
@@ -24,6 +25,7 @@ export default function MediaLibraryClient({
   initialItems,
   folders,
   total = initialItems.length,
+  initialCursor = "",
   initialFolderId = null,
   initialFavorite = false,
   initialSmartFilter = null,
@@ -34,6 +36,7 @@ export default function MediaLibraryClient({
     <MediaLibrary
       initialItems={initialItems}
       total={total}
+      initialCursor={initialCursor}
       initialFolderId={initialFolderId === "" ? null : initialFolderId}
       initialFavorite={initialFavorite}
       initialSmartFilter={initialSmartFilter}

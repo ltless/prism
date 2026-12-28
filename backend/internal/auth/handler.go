@@ -44,6 +44,14 @@ func (h *Handler) Login(c echo.Context) error {
 	return c.JSON(http.StatusOK, resp)
 }
 
+// RegistrationConfig exposes only the public registration gate state so the
+// frontend can hide the invite-code field when invites are disabled.
+func (h *Handler) RegistrationConfig(c echo.Context) error {
+	return c.JSON(http.StatusOK, map[string]bool{
+		"require_invite": h.service.requireInvite,
+	})
+}
+
 func (h *Handler) Register(c echo.Context) error {
 	var req RegisterRequest
 	if err := c.Bind(&req); err != nil {

@@ -29,7 +29,7 @@
   --z-skip-link: 999;
   --z-auth-overlay: 1000;
 
-  --mobile-nav-h: calc(3.5rem + env(safe-area-inset-bottom));
+  --mobile-nav-h: calc(4.75rem + env(safe-area-inset-bottom));
 
   --font-size-xxs: 10px;
   --font-size-xs: 11px;

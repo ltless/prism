@@ -1,5 +1,7 @@
 import { SquaresFour, Star } from "@phosphor-icons/react";
 import { cn } from "@/core/utils/cn";
+import { MEDIA_SORT_OPTIONS } from "../../utils/sort";
+import type { MediaSort } from "../../types";
 
 export type LibraryMode = "library" | "favorite";
 
@@ -20,6 +22,8 @@ interface LibraryHeaderProps {
   onClearSelection: () => void;
   mode?: LibraryMode;
   onModeChange?: (mode: LibraryMode) => void;
+  sort?: MediaSort;
+  onSortChange?: (sort: MediaSort) => void;
 }
 
 export function LibraryHeader({
@@ -30,6 +34,8 @@ export function LibraryHeader({
   onClearSelection,
   mode = "library",
   onModeChange,
+  sort = "timeline",
+  onSortChange,
 }: LibraryHeaderProps) {
   const countLabel = total > shown
     ? `${shown.toLocaleString()} of ${total.toLocaleString()}`
@@ -87,6 +93,23 @@ export function LibraryHeader({
             </p>
           </div>
         </div>
+
+        {onSortChange && (
+          <div className="glass-soft inline-flex h-9 items-center rounded-full p-1">
+            <select
+              aria-label="Sort order"
+              value={sort}
+              onChange={(e) => onSortChange(e.target.value as MediaSort)}
+              className="glass-chip h-7 cursor-pointer rounded-full bg-transparent px-3 text-[12px] font-medium text-main-text outline-none focus-visible:ring-2 focus-visible:ring-main-text/50"
+            >
+              {MEDIA_SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {selectedCount > 0 && (
           <button

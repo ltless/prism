@@ -47,7 +47,7 @@ export type GoMedia = {
 };
 
 /** Every paginated media endpoint (list, search, dashboard) returns this. */
-export type GoMediaListResponse = { items: GoMedia[]; total: number };
+export type GoMediaListResponse = { items: GoMedia[]; total: number; nextCursor?: string };
 
 function toDateValue(v: unknown): Date | null {
   if (!v) return null;

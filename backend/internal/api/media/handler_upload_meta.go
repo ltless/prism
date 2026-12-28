@@ -1,0 +1,129 @@
+package media
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+
+	mw "github.com/ltless/prism/internal/media"
+)
+
+const (
+	processingPending    = "pending"
+	processingProcessing = "processing"
+	processingDone       = "done"
+	processingFailed     = "failed"
+)
+
+func (h *Handler) setProcessingStatus(userID, mediaID, status string) {
+	if err := h.svc.Update(context.Background(), userID, mediaID, map[string]interface{}{"transcode_status": status}); err != nil {
+		log.Printf("async processing status update (%s): %v", status, err)
+	}
+}
+
+// processImageMetadataAsync generates the thumbnail and extracts EXIF off the
+// request path. The encrypted file is decrypted to one temp copy that both
+// steps share. Failures are logged and mark the item's processing status as
+// failed; the media row still exists and the grid falls back to the
+// placeholder until a retry/janitor run succeeds.
+func (h *Handler) processImageMetadataAsync(userID, mediaID, mediaPath string) {
+	h.setProcessingStatus(userID, mediaID, processingProcessing)
+	decrypted, err := h.storage.OpenDecryptedTemp(mediaPath)
+	if err != nil {
+		log.Printf("async metadata decrypt: %v", err)
+		h.setProcessingStatus(userID, mediaID, processingFailed)
+		return
+	}
+	defer decrypted.Close()
+
+	thumbErr := h.storage.GenerateThumbnailForPlaintext(userID, mediaPath, decrypted.Name())
+	if thumbErr != nil {
+		log.Printf("async thumbnail: %v", thumbErr)
+	}
+
+	meta, err := mw.ExtractImageMetadataFromReader(decrypted)
+	if err != nil {
+		log.Printf("async metadata extract: %v", err)
+		h.setProcessingStatus(userID, mediaID, processingFailed)
+		return
+	}
+
+	status := processingDone
+	if thumbErr != nil {
+		status = processingFailed
+	}
+	updates := map[string]interface{}{"transcode_status": status}
+	if meta.Width > 0 {
+		updates["width"] = meta.Width
+		updates["height"] = meta.Height
+	}
+	if meta.CapturedAt != nil {
+		updates["captured_at"] = *meta.CapturedAt
+	}
+	if len(meta.ExifData) > 0 || len(meta.Palette) > 0 {
+		if len(meta.Palette) > 0 {
+			if meta.ExifData == nil {
+				meta.ExifData = make(map[string]interface{})
+			}
+			meta.ExifData["palette"] = meta.Palette
+		}
+		if b, err := json.Marshal(meta.ExifData); err == nil {
+			updates["metadata"] = sanitizeMetadata(string(b))
+		}
+	}
+	if err := h.svc.Update(context.Background(), userID, mediaID, updates); err != nil {
+		log.Printf("async metadata update: %v", err)
+	}
+}
+
+// processVideoMetadataAsync extracts video metadata + thumbnail and settles
+// the async processing status (pending -> processing -> done/failed). The
+// plaintext temp is decrypted once and shared by thumbnail generation and
+// ffprobe.
+func (h *Handler) processVideoMetadataAsync(userID, mediaID, mediaPath string) {
+	h.setProcessingStatus(userID, mediaID, processingProcessing)
+	updates := map[string]interface{}{}
+
+	decrypted, err := h.storage.OpenDecryptedTemp(mediaPath)
+	if err != nil {
+		log.Printf("async video metadata decrypt: %v", err)
+		h.setProcessingStatus(userID, mediaID, processingFailed)
+		return
+	}
+	defer decrypted.Close()
+
+	thumbErr := h.storage.GenerateThumbnailForPlaintext(userID, mediaPath, decrypted.Name())
+	if thumbErr != nil {
+		log.Printf("async video thumbnail: %v", thumbErr)
+	}
+	meta, err := mw.ExtractVideoMetadata(decrypted.Name())
+	if err != nil || meta.Width <= 0 || meta.Height <= 0 {
+		if err != nil {
+			log.Printf("async video metadata extract: %v", err)
+		} else {
+			log.Printf("async video metadata extract: no dimensions for %s", mediaID)
+		}
+		h.setProcessingStatus(userID, mediaID, processingFailed)
+		return
+	}
+	updates["width"] = meta.Width
+	updates["height"] = meta.Height
+	updates["duration"] = meta.Duration
+	md := map[string]interface{}{
+		"codec":  meta.Codec,
+		"width":  meta.Width,
+		"height": meta.Height,
+	}
+	if b, err := json.Marshal(md); err == nil {
+		updates["metadata"] = sanitizeMetadata(string(b))
+	}
+	if thumbErr != nil {
+		updates["transcode_status"] = processingFailed
+	} else {
+		updates["transcode_status"] = processingDone
+	}
+
+	if err := h.svc.Update(context.Background(), userID, mediaID, updates); err != nil {
+		log.Printf("async video metadata update: %v", err)
+	}
+}

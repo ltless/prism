@@ -89,7 +89,10 @@ export function useUploadQueue() {
             setUploadProgress((((completed + failed) * 100) + fileProgress) / totalFiles),
           xhr => { currentXhrRef.current = xhr; },
         );
-        if (response.transcodeStatus === "pending" && response.mediaId) {
+        if (
+          response.mediaId &&
+          (response.transcodeStatus === "pending" || response.transcodeStatus === "processing")
+        ) {
           pendingTranscodeIdsRef.current.push(response.mediaId);
         }
         if (response.isDuplicate) duplicatesFound++;

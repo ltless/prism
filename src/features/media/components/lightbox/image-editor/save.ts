@@ -2,6 +2,7 @@ import { saveEditorStateAction } from "@/features/media/services/editorSaveActio
 import { useEditorState, type EditorState } from "./state/editorState";
 import type { MediaItem } from "@/features/media/types";
 import { applyAdjustments } from "./engine/AdjustmentEngine";
+import { fileUrl } from "../../../utils/mediaUrls";
 
 /**
  * Cap on source-image pixels for the full-resolution save render, matching
@@ -116,7 +117,7 @@ export async function saveEditorState(
     filename?: string;
   }
 ) {
-  const mediaUrl = `/api/v1/media/files/${mediaItem.filePath}`;
+  const mediaUrl = fileUrl(mediaItem.filePath);
   const {
     overwrite,
     mimeType = "image/png",

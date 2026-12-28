@@ -4,13 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/labstack/echo/v4"
-	"github.com/ltless/prism/internal/auth"
-	mw "github.com/ltless/prism/internal/media"
-	"github.com/ltless/prism/internal/metrics"
 	"io"
 	"log"
 	"mime/multipart"
@@ -18,6 +13,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/labstack/echo/v4"
+	mw "github.com/ltless/prism/internal/media"
+	"github.com/ltless/prism/internal/metrics"
 )
 
 const maxUploadSize = 200 << 20 // 200MB
@@ -102,7 +101,7 @@ func (h *Handler) storeUploadFile(userID string, up *streamedUpload) (string, er
 	_, mediaPath, _, err := h.storage.SaveFileFromReader(userID, tmpFile, up.filename)
 	if err != nil {
 		log.Printf("SaveFile error: %v", err)
-		return "", echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return "", internalError("storeUploadFile", err)
 	}
 	return mediaPath, nil
 }
@@ -141,7 +140,7 @@ func (h *Handler) schedulePostProcessing(userID, mediaID, mediaPath string, isVi
 }
 
 func (h *Handler) Upload(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -187,7 +186,7 @@ func (h *Handler) Upload(c echo.Context) error {
 	exists, err := h.svc.HashExists(c.Request().Context(), claims.UserID, up.hash)
 	if err != nil {
 		log.Printf("HashExists error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("Upload", err)
 	}
 	if exists {
 		return c.JSON(http.StatusOK, duplicateUploadResponse(up, isVideo))
@@ -202,7 +201,8 @@ func (h *Handler) Upload(c echo.Context) error {
 	// client already tolerates late metadata (UI polls / refreshes, thumbnail
 	// 404s fall back to placeholder until it appears). If users need instant
 	// thumbs, move only thumbnail generation back inline.
-	item, isDup, err := h.svc.CreateWithinQuota(c.Request().Context(), claims.UserID, "", up.filename, title, mimeType, up.hash, up.size, nil, nil, nil, nil, nil, nil)
+	initialStatus := processingPending
+	item, isDup, err := h.svc.CreateWithinQuota(c.Request().Context(), claims.UserID, "", up.filename, title, mimeType, up.hash, up.size, nil, nil, nil, nil, nil, &initialStatus)
 	if err != nil {
 		// The file is already on disk; remove it if the row didn't land.
 		h.deleteFileLogged(claims.UserID, up.filename)
@@ -211,7 +211,7 @@ func (h *Handler) Upload(c echo.Context) error {
 			return echo.NewHTTPError(http.StatusRequestEntityTooLarge, "storage quota exceeded")
 		}
 		log.Printf("MediaCreate error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("Upload", err)
 	}
 	if isDup {
 		h.deleteFileLogged(claims.UserID, up.filename)
@@ -224,10 +224,6 @@ func (h *Handler) Upload(c echo.Context) error {
 
 	h.svc.EnqueueAI(context.Background(), claims.UserID, item.ID)
 
-	ts := "async"
-	if isVideo {
-		ts = "pending"
-	}
 	slotReleased = true
 	h.schedulePostProcessing(claims.UserID, item.ID, mediaPath, isVideo)
 	return c.JSON(http.StatusOK, map[string]interface{}{
@@ -236,7 +232,7 @@ func (h *Handler) Upload(c echo.Context) error {
 		"filename":        up.filename,
 		"mediaId":         item.ID,
 		"isVideo":         isVideo,
-		"transcodeStatus": ts,
+		"transcodeStatus": processingPending,
 	})
 }
 
@@ -254,98 +250,4 @@ func (h *Handler) regenerateThumbnail(userID, mediaPath string) {
 			log.Printf("async thumbnail regen: %v", err)
 		}
 	}()
-}
-
-// processImageMetadataAsync generates the thumbnail and extracts EXIF off the
-// request path. The encrypted file is decrypted to one temp copy that both
-// steps share. Failures are logged and skipped — the media row exists and the
-// grid falls back to the placeholder until the thumbnail lands.
-func (h *Handler) processImageMetadataAsync(userID, mediaID, mediaPath string) {
-	decrypted, err := h.storage.OpenDecryptedTemp(mediaPath)
-	if err != nil {
-		log.Printf("async metadata decrypt: %v", err)
-		return
-	}
-	defer decrypted.Close()
-
-	if err := h.storage.GenerateThumbnailForPlaintext(userID, mediaPath, decrypted.Name()); err != nil {
-		log.Printf("async thumbnail: %v", err)
-	}
-
-	meta, err := mw.ExtractImageMetadataFromReader(decrypted)
-	if err != nil {
-		log.Printf("async metadata extract: %v", err)
-		return
-	}
-
-	updates := map[string]interface{}{}
-	if meta.Width > 0 {
-		updates["width"] = meta.Width
-		updates["height"] = meta.Height
-	}
-	if meta.CapturedAt != nil {
-		updates["captured_at"] = *meta.CapturedAt
-	}
-	if len(meta.ExifData) > 0 || len(meta.Palette) > 0 {
-		if len(meta.Palette) > 0 {
-			if meta.ExifData == nil {
-				meta.ExifData = make(map[string]interface{})
-			}
-			meta.ExifData["palette"] = meta.Palette
-		}
-		if b, err := json.Marshal(meta.ExifData); err == nil {
-			updates["metadata"] = sanitizeMetadata(string(b))
-		}
-	}
-	if len(updates) > 0 {
-		if err := h.svc.Update(context.Background(), userID, mediaID, updates); err != nil {
-			log.Printf("async metadata update: %v", err)
-		}
-	}
-}
-
-// processVideoMetadataAsync extracts video metadata + thumbnail, then marks the
-// transcode queue status via the existing Update path. The plaintext temp is
-// decrypted once and shared by thumbnail generation and ffprobe.
-func (h *Handler) processVideoMetadataAsync(userID, mediaID, mediaPath string) {
-	updates := map[string]interface{}{}
-	decrypted, err := h.storage.OpenDecryptedTemp(mediaPath)
-	if err != nil {
-		// Decrypt failure still settles the transcode queue status below —
-		// same behaviour as an ffprobe failure on the plaintext path.
-		log.Printf("async video metadata decrypt: %v", err)
-	} else {
-		if err := h.storage.GenerateThumbnailForPlaintext(userID, mediaPath, decrypted.Name()); err != nil {
-			log.Printf("async video thumbnail: %v", err)
-		}
-		meta, err := mw.ExtractVideoMetadata(decrypted.Name())
-		if err == nil && meta.Width > 0 && meta.Height > 0 {
-			updates["width"] = meta.Width
-			updates["height"] = meta.Height
-			updates["duration"] = meta.Duration
-			md := map[string]interface{}{
-				"codec":  meta.Codec,
-				"width":  meta.Width,
-				"height": meta.Height,
-			}
-			if b, err := json.Marshal(md); err == nil {
-				updates["metadata"] = sanitizeMetadata(string(b))
-			}
-		} else if err != nil {
-			log.Printf("async video metadata extract: %v", err)
-		}
-		decrypted.Close()
-	}
-
-	if len(updates) > 0 {
-		if err := h.svc.Update(context.Background(), userID, mediaID, updates); err != nil {
-			log.Printf("async video metadata update: %v", err)
-		}
-	}
-	// Mark transcode done so BatchTranscodeStatus polling settles
-	// (frontend polls while status = "pending").
-	done := "done"
-	if err := h.svc.Update(context.Background(), userID, mediaID, map[string]interface{}{"transcode_status": done}); err != nil {
-		log.Printf("async transcode status update: %v", err)
-	}
 }

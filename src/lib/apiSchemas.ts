@@ -95,6 +95,9 @@ export const personSchema = z.looseObject({
 export const peopleListSchema = z.object({
   items: z.array(personSchema).nullable().transform((items) => items ?? []),
   total: z.number(),
+  page: z.number().optional(),
+  limit: z.number().optional(),
+  hasMore: z.boolean().optional(),
 });
 
 /** GET /api/v1/people/:id - person summary plus their media items. */
@@ -106,6 +109,9 @@ export const personDetailSchema = z.object({
   coverFaceId: z.string().nullable().optional(),
   items: z.array(mediaItemSchema).nullable().transform((items) => items ?? []),
   total: z.number(),
+  page: z.number().optional(),
+  limit: z.number().optional(),
+  hasMore: z.boolean().optional(),
 });
 
 /** POST /api/v1/people/:id/split - new person id and whether the source vanished. */
@@ -119,6 +125,26 @@ export const personSplitResponseSchema = z.object({
 export const personRemoveResponseSchema = z.object({
   success: z.boolean(),
   sourceDeleted: z.boolean(),
+});
+
+/** GET /api/v1/people/:id/merge-candidates - similar people ranked by centroid. */
+export const personMergeCandidatesSchema = z.object({
+  items: z
+    .array(
+      personSchema.extend({
+        similarity: z.number(),
+        clusterMatch: z.boolean().optional(),
+      }),
+    )
+    .nullable()
+    .transform((items) => items ?? []),
+});
+
+/** POST /api/v1/people/:id/move-media - move a photo to another existing person. */
+export const personMoveMediaResponseSchema = z.object({
+  success: z.boolean(),
+  sourceDeleted: z.boolean(),
+  targetId: z.string(),
 });
 
 export const timelineBucketSchema = z.object({

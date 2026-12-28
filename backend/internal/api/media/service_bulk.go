@@ -5,7 +5,20 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/ltless/prism/internal/db"
 )
+
+// idPlaceholders appends ids as SQL placeholders starting at startIdx ($startIdx, ...).
+func idPlaceholders(ids []string, startIdx int) (placeholders []string, args []interface{}) {
+	placeholders = make([]string, len(ids))
+	args = make([]interface{}, len(ids))
+	for i, id := range ids {
+		placeholders[i] = fmt.Sprintf("$%d", startIdx+i)
+		args[i] = id
+	}
+	return placeholders, args
+}
 
 func (s *Service) BulkMove(ctx context.Context, userID string, mediaIDs []string, folderID *string) error {
 	tdb, err := s.pool.Get(ctx, userID)
@@ -14,14 +27,8 @@ func (s *Service) BulkMove(ctx context.Context, userID string, mediaIDs []string
 	}
 	defer tdb.Close()
 
-	now := time.Now().Unix()
-	placeholders := make([]string, len(mediaIDs))
-	args := make([]interface{}, 0, len(mediaIDs)+3)
-	args = append(args, folderID, now, userID) // $1, $2, $3
-	for i, id := range mediaIDs {
-		placeholders[i] = fmt.Sprintf("$%d", i+4)
-		args = append(args, id)
-	}
+	placeholders, idArgs := idPlaceholders(mediaIDs, 4)
+	args := append([]interface{}{folderID, time.Now().Unix(), userID}, idArgs...)
 	query := fmt.Sprintf("UPDATE media SET folder_id = $1, updated_at = $2 WHERE user_id = $3 AND id IN (%s)", strings.Join(placeholders, ","))
 	_, err = tdb.Exec(ctx, query, args...)
 	return err
@@ -50,14 +57,8 @@ func (s *Service) BulkSetField(ctx context.Context, userID string, mediaIDs []st
 		return fmt.Errorf("get tenant db: %w", err)
 	}
 	defer tdb.Close()
-	now := time.Now().Unix()
-	placeholders := make([]string, len(mediaIDs))
-	args := make([]interface{}, 0, len(mediaIDs)+3)
-	args = append(args, value, now, userID) // $1, $2, $3
-	for i, id := range mediaIDs {
-		placeholders[i] = fmt.Sprintf("$%d", i+4)
-		args = append(args, id)
-	}
+	placeholders, idArgs := idPlaceholders(mediaIDs, 4)
+	args := append([]interface{}{value, time.Now().Unix(), userID}, idArgs...)
 	query := fmt.Sprintf("UPDATE media SET %s = $1, updated_at = $2 WHERE user_id = $3 AND id IN (%s)", string(field), strings.Join(placeholders, ","))
 	_, err = tdb.Exec(ctx, query, args...)
 	if err == nil && field == FieldVault {
@@ -71,19 +72,13 @@ type TrashedItem struct {
 	FilePath string `json:"file_path"`
 }
 
-func (s *Service) EmptyTrash(ctx context.Context, userID string) ([]TrashedItem, error) {
-	tdb, err := s.pool.Get(ctx, userID)
+// queryTrashedItems runs a SELECT returning (id, file_path) rows.
+func queryTrashedItems(ctx context.Context, tdb *db.TenantDB, query string, args ...interface{}) ([]TrashedItem, error) {
+	rows, err := tdb.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("get tenant db: %w", err)
-	}
-	defer tdb.Close()
-
-	rows, err := tdb.Query(ctx, "SELECT id, file_path FROM media WHERE user_id = $1 AND is_trash = TRUE", userID)
-	if err != nil {
-		return nil, fmt.Errorf("query trashed: %w", err)
+		return nil, err
 	}
 	defer rows.Close()
-
 	var items []TrashedItem
 	for rows.Next() {
 		var item TrashedItem
@@ -95,13 +90,33 @@ func (s *Service) EmptyTrash(ctx context.Context, userID string) ([]TrashedItem,
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("rows: %w", err)
 	}
+	return items, nil
+}
 
-	if _, err := tdb.Exec(ctx, "DELETE FROM media WHERE user_id = $1 AND is_trash = TRUE", userID); err != nil {
-		return nil, fmt.Errorf("delete trashed: %w", err)
+// deleteTrashedMedia removes media matching the given WHERE suffix, returning
+// the deleted rows' file references.
+func (s *Service) deleteTrashedMedia(ctx context.Context, userID, where string, extraArgs ...interface{}) ([]TrashedItem, error) {
+	tdb, err := s.pool.Get(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("get tenant db: %w", err)
+	}
+	defer tdb.Close()
+
+	args := append([]interface{}{userID}, extraArgs...)
+	items, err := queryTrashedItems(ctx, tdb,
+		"SELECT id, file_path FROM media WHERE user_id = $1 AND "+where, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query media: %w", err)
+	}
+	if _, err := tdb.Exec(ctx, "DELETE FROM media WHERE user_id = $1 AND "+where, args...); err != nil {
+		return nil, fmt.Errorf("delete media: %w", err)
 	}
 	s.invalidateVaultCache(userID)
-
 	return items, nil
+}
+
+func (s *Service) EmptyTrash(ctx context.Context, userID string) ([]TrashedItem, error) {
+	return s.deleteTrashedMedia(ctx, userID, "is_trash = TRUE")
 }
 
 func (s *Service) ResolveDuplicate(ctx context.Context, userID, keepID string, deleteIDs []string) error {
@@ -118,12 +133,8 @@ func (s *Service) ResolveDuplicate(ctx context.Context, userID, keepID string, d
 	defer tx.Rollback()
 
 	// DELETE: WHERE user_id = $1 AND id IN ($2, $3, ...)
-	deleteArgs := []interface{}{userID}
-	placeholders := make([]string, len(deleteIDs))
-	for i, id := range deleteIDs {
-		placeholders[i] = fmt.Sprintf("$%d", i+2)
-		deleteArgs = append(deleteArgs, id)
-	}
+	placeholders, idArgs := idPlaceholders(deleteIDs, 2)
+	deleteArgs := append([]interface{}{userID}, idArgs...)
 	query := fmt.Sprintf("DELETE FROM media WHERE user_id = $1 AND id IN (%s)", strings.Join(placeholders, ","))
 	if _, err := tx.Exec(query, deleteArgs...); err != nil {
 		return fmt.Errorf("delete duplicates: %w", err)
@@ -142,80 +153,12 @@ func (s *Service) ResolveDuplicate(ctx context.Context, userID, keepID string, d
 }
 
 func (s *Service) DeleteAll(ctx context.Context, userID string) ([]TrashedItem, error) {
-	tdb, err := s.pool.Get(ctx, userID)
-	if err != nil {
-		return nil, fmt.Errorf("get tenant db: %w", err)
-	}
-	defer tdb.Close()
-
-	rows, err := tdb.Query(ctx, "SELECT id, file_path FROM media WHERE user_id = $1", userID)
-	if err != nil {
-		return nil, fmt.Errorf("query all media: %w", err)
-	}
-	defer rows.Close()
-
-	var items []TrashedItem
-	for rows.Next() {
-		var item TrashedItem
-		if err := rows.Scan(&item.ID, &item.FilePath); err != nil {
-			return nil, fmt.Errorf("scan: %w", err)
-		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("rows: %w", err)
-	}
-
-	if _, err := tdb.Exec(ctx, "DELETE FROM media WHERE user_id = $1", userID); err != nil {
-		return nil, fmt.Errorf("delete all media: %w", err)
-	}
-	s.invalidateVaultCache(userID)
-
-	return items, nil
+	return s.deleteTrashedMedia(ctx, userID, "TRUE")
 }
 
 func (s *Service) AutoCleanup(ctx context.Context, userID string, olderThan *int64) ([]TrashedItem, error) {
-	tdb, err := s.pool.Get(ctx, userID)
-	if err != nil {
-		return nil, fmt.Errorf("get tenant db: %w", err)
-	}
-	defer tdb.Close()
-
-	query := "SELECT id, file_path FROM media WHERE user_id = $1 AND is_trash = TRUE"
-	args := []interface{}{userID}
 	if olderThan != nil && *olderThan > 0 {
-		query += fmt.Sprintf(" AND updated_at < $%d", len(args)+1)
-		args = append(args, *olderThan)
+		return s.deleteTrashedMedia(ctx, userID, "is_trash = TRUE AND (CASE WHEN updated_at < 100000000000 THEN updated_at * 1000 ELSE updated_at END) < $2", *olderThan)
 	}
-
-	rows, err := tdb.Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("query trashed: %w", err)
-	}
-	defer rows.Close()
-
-	var items []TrashedItem
-	for rows.Next() {
-		var item TrashedItem
-		if err := rows.Scan(&item.ID, &item.FilePath); err != nil {
-			return nil, fmt.Errorf("scan: %w", err)
-		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("rows: %w", err)
-	}
-
-	deleteQuery := "DELETE FROM media WHERE user_id = $1 AND is_trash = TRUE"
-	deleteArgs := []interface{}{userID}
-	if olderThan != nil && *olderThan > 0 {
-		deleteQuery += fmt.Sprintf(" AND updated_at < $%d", len(deleteArgs)+1)
-		deleteArgs = append(deleteArgs, *olderThan)
-	}
-	if _, err := tdb.Exec(ctx, deleteQuery, deleteArgs...); err != nil {
-		return nil, fmt.Errorf("delete trashed: %w", err)
-	}
-	s.invalidateVaultCache(userID)
-
-	return items, nil
+	return s.deleteTrashedMedia(ctx, userID, "is_trash = TRUE")
 }

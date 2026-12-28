@@ -128,9 +128,7 @@ func (s *Service) FindByHash(ctx context.Context, userID, hash string) (*MediaIt
 		return nil, fmt.Errorf("get tenant db: %w", err)
 	}
 	defer tdb.Close()
-	row := tdb.QueryRow(ctx, `SELECT id, title, file_path, mime_type, size, width, height, hash,
-		folder_id, is_favorite, is_trash, is_vault, captured_at, updated_at, created_at,
-		metadata, duration, transcode_status
+	row := tdb.QueryRow(ctx, `SELECT `+mediaSelectCols+`
 		FROM media WHERE user_id = $1 AND hash = $2 LIMIT 1`, userID, hash)
 	item, err := scanMediaItemRow(row)
 	if err == sql.ErrNoRows {

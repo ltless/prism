@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { GearSix, SignOut } from "@phosphor-icons/react";
 import Image from "next/image";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { fileUrl } from "@/features/media/utils/mediaUrls";
 import type { EffectiveSession } from "@/lib/auth/useEffectiveSession";
 
 interface UserMenuProps {
@@ -17,7 +18,7 @@ function Avatar({ image, name, size }: { image: string | null | undefined; name:
   if (image) {
     return (
       <Image
-        src={`/api/v1/media/files/${image}`}
+        src={fileUrl(image)}
         alt=""
         fill
         sizes={`${size}px`}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -23,7 +24,33 @@ import (
 	"github.com/ltless/prism/internal/vault"
 )
 
-func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, cfg *config.Config, masterKey *mediaS.MasterKey) (*echo.Echo, func()) {
+// Runtime bundles the HTTP server with background hooks that need the wired
+// media handler (e.g. the periodic processing-recovery sweep).
+type Runtime struct {
+	Echo         *echo.Echo
+	mediaHandler *mediaH.Handler
+	closeAI      func()
+}
+
+func (r *Runtime) Close() {
+	if r.closeAI != nil {
+		r.closeAI()
+	}
+}
+
+// RequeuePendingMedia schedules re-processing of media rows left pending or
+// interrupted by a previous process run.
+func (r *Runtime) RequeuePendingMedia(ctx context.Context) (int, error) {
+	return r.mediaHandler.RequeuePendingProcessing(ctx)
+}
+
+// RunTrashRetention purges trashed media older than the retention window for
+// every user.
+func (r *Runtime) RunTrashRetention(ctx context.Context) (int, error) {
+	return r.mediaHandler.RunTrashRetention(ctx)
+}
+
+func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, cfg *config.Config, masterKey *mediaS.MasterKey) *Runtime {
 	e := echo.New()
 
 	// Only trust X-Forwarded-For when explicitly behind a known proxy.
@@ -57,6 +84,7 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	rl.SkipPath("/api/v1/media/files/*")
 	rl.SkipMethodPath(http.MethodGet, "/api/v1/people")
 	rl.SkipMethodPath(http.MethodGet, "/api/v1/people/:id")
+	rl.SkipMethodPath(http.MethodGet, "/api/v1/people/:id/merge-candidates")
 	rl.SkipMethodPath(http.MethodGet, "/api/v1/people/faces/:faceId/crop")
 
 	authSvc := auth.NewService(global.DB, jwt, cfg.InviteCode, cfg.RequireInvite)
@@ -90,6 +118,7 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	authRL := appmw.NewRateLimiter(10, time.Minute)
 	authG := api.Group("/auth")
 	authG.Use(authRL.Middleware())
+	authG.GET("/registration-config", authH.RegistrationConfig)
 	authG.POST("/login", authH.Login)
 	authG.POST("/register", authH.Register)
 	authG.POST("/logout", authH.Logout)
@@ -134,6 +163,8 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	protected.PATCH("/people/:id", mediaHandler.PersonRename)
 	protected.DELETE("/people/:id", mediaHandler.PersonDelete)
 	protected.POST("/people/merge", mediaHandler.PersonMerge)
+	protected.GET("/people/:id/merge-candidates", mediaHandler.PersonMergeCandidates)
+	protected.POST("/people/:id/move-media", mediaHandler.PersonMoveMedia)
 	protected.POST("/people/recluster", mediaHandler.PersonRecluster)
 	protected.POST("/people/:id/split", mediaHandler.PersonSplit)
 	protected.POST("/people/:id/remove", mediaHandler.PersonRemove)
@@ -178,5 +209,5 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	e.Server.RegisterOnShutdown(rl.Close)
 	e.Server.RegisterOnShutdown(authRL.Close)
 
-	return e, aiSvc.Close
+	return &Runtime{Echo: e, mediaHandler: mediaHandler, closeAI: aiSvc.Close}
 }

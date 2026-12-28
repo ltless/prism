@@ -7,6 +7,7 @@ import { cn } from "@/core/utils/cn";
 import { formatBytes } from "@/core/utils/format";
 import { DuplicateCompareModal } from "./DuplicateCompareModal";
 import { useDuplicateList } from "../hooks/useDuplicateList";
+import { thumbUrl } from "../utils/mediaUrls";
 
 export interface DuplicateGroup {
   id: string;
@@ -131,7 +132,7 @@ export function DuplicateList({ groups, folderMap = EMPTY_FOLDER_MAP }: { groups
   </div>
   ) : (
   <Image
-  src={`/api/v1/media/files/${item.filePath}?thumb=1`}
+  src={thumbUrl(item.filePath)}
   alt={item.title}
   fill
   sizes="120px"

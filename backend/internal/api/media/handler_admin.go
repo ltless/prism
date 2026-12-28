@@ -3,14 +3,13 @@ package media
 import (
 	"crypto/subtle"
 	"github.com/labstack/echo/v4"
-	"github.com/ltless/prism/internal/auth"
 	"log"
 	"net/http"
 	"os"
 )
 
 func (h *Handler) ResolveDuplicate(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -25,7 +24,7 @@ func (h *Handler) ResolveDuplicate(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "keep_id and delete_ids required")
 	}
 	if err := h.svc.ResolveDuplicate(c.Request().Context(), claims.UserID, body.KeepID, body.DeleteIDs); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("ResolveDuplicate", err)
 	}
 	// Clean up files for deleted duplicates (best-effort)
 	for _, id := range body.DeleteIDs {
@@ -38,7 +37,7 @@ func (h *Handler) ResolveDuplicate(c echo.Context) error {
 }
 
 func (h *Handler) UpdateByHash(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -55,14 +54,14 @@ func (h *Handler) UpdateByHash(c echo.Context) error {
 	}
 
 	if err := h.svc.UpdateByHash(c.Request().Context(), claims.UserID, hash, updateMapFrom(body)); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("UpdateByHash", err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]bool{"success": true})
 }
 
 func (h *Handler) Nuke(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -87,7 +86,7 @@ func (h *Handler) Nuke(c echo.Context) error {
 	}
 
 	if _, err := h.svc.DeleteAll(c.Request().Context(), claims.UserID); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("Nuke", err)
 	}
 
 	// Wipe the entire media directory for the user and recreate it empty.
@@ -111,7 +110,7 @@ func (h *Handler) Nuke(c echo.Context) error {
 }
 
 func (h *Handler) AutoCleanup(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -125,7 +124,7 @@ func (h *Handler) AutoCleanup(c echo.Context) error {
 
 	items, err := h.svc.AutoCleanup(c.Request().Context(), claims.UserID, body.OlderThan)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("AutoCleanup", err)
 	}
 	// File cleanup runs off the request path with bounded concurrency — see
 	// deleteFilesAsync.

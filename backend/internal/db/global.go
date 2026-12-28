@@ -2,15 +2,13 @@ package db
 
 import (
 	"database/sql"
-	"embed"
 	"fmt"
 	"log"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
-)
 
-//go:embed migrations/postgres.sql
-var pgMigrations embed.FS
+	"github.com/ltless/prism/internal/db/migrations"
+)
 
 type GlobalDB struct {
 	*sql.DB
@@ -35,15 +33,9 @@ func NewGlobalDB(databaseURL string) (*GlobalDB, error) {
 }
 
 func runMigrations(db *sql.DB) error {
-	migrationSQL, err := pgMigrations.ReadFile("migrations/postgres.sql")
-	if err != nil {
-		return fmt.Errorf("read migration: %w", err)
+	if err := migrations.Apply(db); err != nil {
+		return err
 	}
-
-	if _, err := db.Exec(string(migrationSQL)); err != nil {
-		return fmt.Errorf("exec migration: %w", err)
-	}
-
 	log.Println("Database migrations applied")
 	return nil
 }

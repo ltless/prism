@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth/AuthContext";
 import { useImageUpload } from "../hooks/useImageUpload";
 import { SettingsTabContent, CropModalLayer, type Tab } from "./SettingsModalLayers";
 import { SettingsTabs } from "./SettingsTabs";
+import { fileUrl } from "@/features/media/utils/mediaUrls";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -97,8 +98,8 @@ export function SettingsModal({ isOpen, onClose, initialTab = "general" }: Setti
           activeTab={activeTab}
           session={session}
           isUploading={isUploading}
-          coverSrc={coverPath ? `/api/v1/media/files/${coverPath}` : null}
-          profileSrc={profilePath ? `/api/v1/media/files/${profilePath}` : null}
+          coverSrc={coverPath ? fileUrl(coverPath) : null}
+          profileSrc={profilePath ? fileUrl(profilePath) : null}
           handleFileSelect={handleFileSelect}
           coverInputRef={coverInputRef}
           profileInputRef={profileInputRef}
@@ -111,7 +112,7 @@ export function SettingsModal({ isOpen, onClose, initialTab = "general" }: Setti
         <div className="flex items-center gap-3">
           <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full bg-surface-bg ring-1 ring-main-border">
             {profilePath ? (
-              <Image src={`/api/v1/media/files/${profilePath}`} alt="" fill sizes="36px" className="object-cover" unoptimized />
+              <Image src={fileUrl(profilePath)} alt="" fill sizes="36px" className="object-cover" unoptimized />
             ) : (
               <span className="flex h-full w-full items-center justify-center bg-primary text-[13px] font-medium text-primary-foreground uppercase">
                 {session?.user?.name?.[0] || "U"}

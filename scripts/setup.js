@@ -12,7 +12,7 @@
  *   2. prompt for admin user credentials
  *   3. generate/reconcile secrets -> .env.local + backend/.env
  *   4. verify native PostgreSQL (or reuse running/requested Docker container)
- *   5. apply backend/internal/db/migrations/postgres.sql schema
+ *   5. apply backend/internal/db/migrations/*.sql schema
  *   6. create/promote admin user and prepare prism_test
  *   7. check/install FFmpeg (optional, needed for video/HEIC thumbnails)
  *
@@ -129,7 +129,7 @@ async function main() {
   const pg = await ensurePostgres({ useDocker: args.docker, env: envResult });
 
   // ─ 5. push schema ────────────────
-  step('5/7', 'applying database schema (postgres.sql)');
+  step('5/7', 'applying database schema (migrations/*.sql)');
   pg.applySchema();
 
   // ─ 6. create admin user + test database ──────────

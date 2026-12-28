@@ -214,6 +214,13 @@ export const TimelineGrid = memo(
     // content box, so add the container's padding-top to get the real bottom
     // edge of the rail in viewport coordinates.
     const stickyHeaderOffset = useCallback(() => {
+      const desktop =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(min-width: 768px)").matches;
+      // On mobile the rail scrolls away with the header, so only the TopBar
+      // needs clearing; sticky offsets are measured from the padded content box.
+      if (!desktop) return 72;
       const navEl = navRef?.current;
       const scrollEl = parentRef.current;
       if (navEl && typeof window !== "undefined") {
@@ -225,11 +232,7 @@ export const TimelineGrid = memo(
           : 0;
         if (Number.isFinite(top)) return padTop + top + height;
       }
-      const desktop =
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(min-width: 768px)").matches;
-      return TIMELINE_NAV_HEIGHT + (desktop ? 74 : 54);
+      return TIMELINE_NAV_HEIGHT + 74;
     }, [navRef, parentRef]);
 
     const scrollToGroup = useCallback(

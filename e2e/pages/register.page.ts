@@ -11,9 +11,11 @@ export class RegisterPage {
     await this.page.fill('#username', username);
     await this.page.fill('#password', password);
     await this.page.fill('#confirmPassword', password);
-    // REQUIRE_INVITE=true by default — always fill the invite field so both
-    // positive (env code) and negative (wrong code) flows exercise validation.
-    await this.page.fill('#inviteCode', inviteCode ?? process.env.REGISTRATION_INVITE_CODE ?? '');
+    // The invite field is rendered only when REQUIRE_INVITE=true on the backend.
+    const inviteField = this.page.locator('#inviteCode');
+    if (await inviteField.count()) {
+      await inviteField.fill(inviteCode ?? process.env.REGISTRATION_INVITE_CODE ?? '');
+    }
     await this.page.click('button[type="submit"]');
     // Success navigates to /setup after an 800ms delay; a rejected invite
     // stays here with a [role="alert"] — caller decides which to expect.

@@ -138,6 +138,7 @@ export function CardHoverOverlay({
         "pointer-events-none absolute inset-0 flex items-end bg-linear-to-t from-black/80 via-black/15 to-transparent p-3 transition-opacity duration-150",
         visible ? "opacity-100" : "opacity-0"
       )}
+      aria-hidden={!visible}
     >
           <div className="flex w-full flex-col gap-1">
             <p className="truncate text-[13px] font-medium tracking-[-0.01em] text-white">{title}</p>
@@ -148,16 +149,21 @@ export function CardHoverOverlay({
                   onClick={onDelete}
                   disabled={isDeleting}
                   type="button"
-                  className="pointer-events-auto p-1 text-white/40 hover:text-white"
+                  className="pointer-events-auto p-1 text-white/40 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded"
                   title="Move to Trash"
+                  aria-label="Move to Trash"
+                  tabIndex={visible ? 0 : -1}
                 >
                   <Trash size={12} weight="light" />
                 </button>
                 <button
                   onClick={onToggleFavorite}
                   type="button"
-                  className={cn("pointer-events-auto p-1", isFav ? "text-white" : "text-white/40 hover:text-white")}
+                  className={cn("pointer-events-auto p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded", isFav ? "text-white" : "text-white/40 hover:text-white")}
                   title={isFav ? "Remove from Favorites" : "Add to Favorites"}
+                  aria-label={isFav ? "Remove from Favorites" : "Add to Favorites"}
+                  aria-pressed={isFav}
+                  tabIndex={visible ? 0 : -1}
                 >
                   <Star size={12} weight={isFav ? "fill" : "light"} />
                 </button>

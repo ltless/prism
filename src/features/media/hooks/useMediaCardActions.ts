@@ -9,6 +9,7 @@ import { renameMediaAction } from "../services/mediaCrud";
 import { moveMediaToFolderAction } from "../services/mediaFolderActions";
 import { downloadUrl } from "@/core/utils/download";
 import type { MediaItem } from "../types";
+import { fileUrl } from "../utils/mediaUrls";
 
 export function useMediaCardActions(item: MediaItem, onDelete?: (id: string) => void) {
   const router = useRouter();
@@ -51,7 +52,7 @@ export function useMediaCardActions(item: MediaItem, onDelete?: (id: string) => 
   }, [item.id, onDelete, isDeleting]);
 
   const handleDownload = useCallback(() => {
-    downloadUrl(`/api/v1/media/files/${item.filePath}`, item.title);
+    downloadUrl(fileUrl(item.filePath), item.title);
   }, [item.filePath, item.title]);
 
   const handleToggleFavorite = useCallback(async (e?: { stopPropagation?: () => void }) => {

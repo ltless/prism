@@ -10,9 +10,8 @@ import (
 
 // H-04: composite tenant FKs. RLS only checks that a written row belongs to
 // the current tenant — it does not stop the row from REFERENCING another
-// tenant's parent (media -> folder, tag -> media, transcode -> media,
-// folder -> parent folder). The composite constraints close that gap at the
-// relational layer.
+// tenant's parent (media -> folder, tag -> media, folder -> parent folder).
+// The composite constraints close that gap at the relational layer.
 func TestTenantCompositeFKs_RejectCrossTenantReferences(t *testing.T) {
 	sqlDB := dbtest.NewDB(t)
 	pool := db.NewTenantPool(sqlDB)
@@ -67,12 +66,6 @@ func TestTenantCompositeFKs_RejectCrossTenantReferences(t *testing.T) {
 		t.Fatal("composite FK failed: user-a tag on user-b media")
 	}
 
-	// user-a's transcode job for user-b's media
-	if _, err := tdbA.Exec(context.Background(),
-		"INSERT INTO transcode_queue (media_id, user_id) VALUES ('m-b', 'user-a')"); err == nil {
-		t.Fatal("composite FK failed: user-a transcode job on user-b media")
-	}
-
 	// user-a's embedding and AI job for user-b's media
 	if _, err := tdbA.Exec(context.Background(),
 		"INSERT INTO media_embeddings (media_id, user_id, model, dimensions, embedding) VALUES ('m-b', 'user-a', 'clip', 512, '\\x00'::bytea)"); err == nil {
@@ -87,7 +80,6 @@ func TestTenantCompositeFKs_RejectCrossTenantReferences(t *testing.T) {
 	mustExec(tdbA, "INSERT INTO folders (id, user_id, name) VALUES ('f-a', 'user-a', 'A folder')")
 	mustExec(tdbA, "INSERT INTO media (id, user_id, title, file_path, mime_type, size, hash, folder_id) VALUES ('m-a2', 'user-a', 'A2', 'a2.jpg', 'image/jpeg', 1, 'h-a2', 'f-a')")
 	mustExec(tdbA, "INSERT INTO media_tags (media_id, user_id, tag, score, category) VALUES ('m-a2', 'user-a', 'tag', 1, 'cat')")
-	mustExec(tdbA, "INSERT INTO transcode_queue (media_id, user_id) VALUES ('m-a2', 'user-a')")
 	mustExec(tdbA, "INSERT INTO media_embeddings (media_id, user_id, model, dimensions, embedding) VALUES ('m-a2', 'user-a', 'clip', 512, '\\x00'::bytea)")
 	mustExec(tdbA, "INSERT INTO ai_jobs (media_id, user_id, kind) VALUES ('m-a2', 'user-a', 'image')")
 	mustExec(tdbA, "INSERT INTO folders (id, user_id, name, parent_id) VALUES ('f-a-child', 'user-a', 'A child', 'f-a')")
@@ -96,7 +88,6 @@ func TestTenantCompositeFKs_RejectCrossTenantReferences(t *testing.T) {
 	mustExec(tdbA, "DELETE FROM media WHERE id = 'm-a2'")
 	for _, q := range []string{
 		"SELECT COUNT(*) FROM media_tags WHERE media_id = 'm-a2'",
-		"SELECT COUNT(*) FROM transcode_queue WHERE media_id = 'm-a2'",
 		"SELECT COUNT(*) FROM media_embeddings WHERE media_id = 'm-a2'",
 		"SELECT COUNT(*) FROM ai_jobs WHERE media_id = 'm-a2'",
 	} {

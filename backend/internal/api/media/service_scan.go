@@ -41,8 +41,9 @@ type MediaItem struct {
 }
 
 type ListResponse struct {
-	Items []MediaItem `json:"items"`
-	Total int         `json:"total"`
+	Items      []MediaItem `json:"items"`
+	Total      int         `json:"total"`
+	NextCursor string      `json:"nextCursor,omitempty"`
 }
 
 // mediaSelectCols is the standard media column list shared by List/Get/Search

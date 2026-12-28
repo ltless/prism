@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useSidebar } from "@/components/sidebar-context";
+import { HealthBanner } from "./HealthBanner";
 import { SIDEBAR_WIDTH, SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_TRANSITION_MS, SIDEBAR_LABEL_MS } from "@/components/sidebar/constants";
 
 // No SSR: the bar measures itself on layout, so server markup would only
@@ -28,6 +29,7 @@ export function MainContentWrapper({ children }: { children: React.ReactNode }) 
       className="flex-1 flex flex-col min-h-0 relative h-full md:pl-[var(--sidebar-w)]"
     >
       <TopBar />
+      <HealthBanner />
       <div className="flex-1 flex flex-col relative overflow-y-auto custom-scroll">
         {children}
       </div>

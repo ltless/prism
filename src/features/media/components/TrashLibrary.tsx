@@ -16,6 +16,7 @@ import { MediaItem, Folder } from "../types";
 import { toast } from "sonner";
 import { useConfirm } from "../../../shared/hooks/useConfirm";
 import { AnimatePresence } from "motion/react";
+import { fileUrl } from "../utils/mediaUrls";
 
 export default function TrashLibrary({ initialItems, folders = [] }: { initialItems: MediaItem[]; folders?: Folder[] }) {
  const { confirm, ConfirmDialog } = useConfirm();
@@ -140,7 +141,7 @@ const menuItems = [
   ]},
   { label: "Copy Hash", icon: Hash, onClick: () => navigator.clipboard.writeText(item.hash || "") },
   { label: "Download", icon: Download, onClick: () => {
-  downloadUrl(`/api/v1/media/files/${item.filePath}`, item.title);
+  downloadUrl(fileUrl(item.filePath), item.title);
   }, divider: true },
   { label: "Delete Permanently", icon: TrashSimple, onClick: () => handlePermanentDelete(item.id), variant: "danger" as const }
 ];

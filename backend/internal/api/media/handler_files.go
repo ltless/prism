@@ -2,7 +2,6 @@ package media
 
 import (
 	"github.com/labstack/echo/v4"
-	"github.com/ltless/prism/internal/auth"
 	"github.com/ltless/prism/internal/metrics"
 	"log"
 	"net/http"
@@ -11,7 +10,7 @@ import (
 )
 
 func (h *Handler) ServeFile(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}
@@ -28,7 +27,7 @@ func (h *Handler) ServeFile(c echo.Context) error {
 		isVaultHash, err := h.svc.IsVaultHash(c.Request().Context(), claims.UserID, hash)
 		if err != nil {
 			log.Printf("IsVaultHash error: %v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+			return internalError("ServeFile", err)
 		}
 		if isVaultHash {
 			return echo.NewHTTPError(http.StatusNotFound, "media not found")

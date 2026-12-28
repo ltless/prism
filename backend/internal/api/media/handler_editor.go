@@ -84,13 +84,13 @@ func (h *Handler) saveEditorOverwrite(c echo.Context, claims *auth.Claims, up *e
 	otherShared, err := h.svc.IsSharedPath(c.Request().Context(), claims.UserID, item.FilePath, item.ID)
 	if err != nil {
 		log.Printf("IsSharedPath error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("saveEditorOverwrite", err)
 	}
 
 	newFilePath := up.filename
 	if dup, err := h.svc.FindByHash(c.Request().Context(), claims.UserID, up.hash); err != nil {
 		log.Printf("FindByHash error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("saveEditorOverwrite", err)
 	} else if dup != nil && dup.ID != item.ID {
 		newFilePath = dup.FilePath
 	} else if _, _, _, err := h.storage.SaveFileFromBytes(claims.UserID, up.data, up.filename); err != nil {
@@ -131,7 +131,7 @@ func (h *Handler) saveEditorAsCopy(c echo.Context, claims *auth.Claims, up *edit
 	dup, err := h.svc.FindByHash(c.Request().Context(), claims.UserID, up.hash)
 	if err != nil {
 		log.Printf("FindByHash error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("saveEditorAsCopy", err)
 	}
 	if dup != nil {
 		return c.JSON(http.StatusOK, map[string]interface{}{
@@ -175,7 +175,7 @@ func (h *Handler) saveEditorAsCopy(c echo.Context, claims *auth.Claims, up *edit
 }
 
 func (h *Handler) SaveEditor(c echo.Context) error {
-	claims, err := auth.GetClaimsOrErr(c)
+	claims, err := requireClaims(c)
 	if err != nil {
 		return err
 	}

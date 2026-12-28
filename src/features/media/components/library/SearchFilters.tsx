@@ -56,8 +56,9 @@ export function SearchFilters() {
   const mimeType = searchParams.get("type");
   const dateFrom = searchParams.get("from");
   const dateTo = searchParams.get("to");
+  const dateField = searchParams.get("date_field") === "uploaded" ? "uploaded" : "captured";
 
-  const hasFilters = mimeType || dateFrom || dateTo;
+  const hasFilters = mimeType || dateFrom || dateTo || dateField === "uploaded";
 
   const updateParam = (key: string, value: string | null) => {
     const p = new URLSearchParams(searchParams.toString());
@@ -71,6 +72,7 @@ export function SearchFilters() {
     p.delete("type");
     p.delete("from");
     p.delete("to");
+    p.delete("date_field");
     router.push(`${pathname}?${p.toString()}`);
   };
 
@@ -115,6 +117,27 @@ export function SearchFilters() {
           className="bg-transparent text-[12px] text-main-text outline-none [color-scheme:light] dark:[color-scheme:dark]"
         />
       </label>
+
+      <div role="group" aria-label="Date field" className="glass-soft inline-flex items-center gap-0.5 rounded-full p-1">
+        <button
+          type="button"
+          aria-pressed={dateField === "captured"}
+          title="Filter by date taken (falls back to upload date)"
+          onClick={() => updateParam("date_field", null)}
+          className={cn("h-6 px-2.5 rounded-full text-[11px] cursor-pointer", dateField === "captured" ? "glass-chip text-main-text" : "text-muted-text hover:text-main-text")}
+        >
+          Taken
+        </button>
+        <button
+          type="button"
+          aria-pressed={dateField === "uploaded"}
+          title="Filter by upload date"
+          onClick={() => updateParam("date_field", "uploaded")}
+          className={cn("h-6 px-2.5 rounded-full text-[11px] cursor-pointer", dateField === "uploaded" ? "glass-chip text-main-text" : "text-muted-text hover:text-main-text")}
+        >
+          Uploaded
+        </button>
+      </div>
 
       {hasFilters && (
         <button

@@ -15,7 +15,12 @@ export function DangerZoneSection() {
     try {
       const { runAutoCleanupAction, emptyTrashAction } = await import("@/features/media/services/mediaTrashActions");
       const [cleanupRes, emptyRes] = await Promise.all([runAutoCleanupAction(), emptyTrashAction()]);
-      const total = ((cleanupRes as { cleanedCount?: number }).cleanedCount ?? 0) + ((emptyRes as { count?: number }).count ?? 0);
+      if (!cleanupRes.success || !emptyRes.success) {
+        const detail = [cleanupRes.success ? "" : cleanupRes.error, emptyRes.success ? "" : emptyRes.error].filter(Boolean).join("; ");
+        toast.error(`Failed to clear trash & cache${detail ? `: ${detail}` : ""}`);
+        return;
+      }
+      const total = cleanupRes.cleanedCount + emptyRes.count;
       toast.success(`Cleared ${total} item${total !== 1 ? "s" : ""} from trash`);
     } catch {
       toast.error("Failed to clear trash & cache");

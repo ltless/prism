@@ -22,6 +22,7 @@ import { useEditorShortcuts } from "./image-editor/hooks/useEditorShortcuts";
 import { useEditorCanvas } from "./image-editor/hooks/useEditorCanvas";
 import { useImageEditorUi } from "./image-editor/hooks/useImageEditorUi";
 import { parseImageDimensions } from "./image-editor/utils/parseImageDimensions";
+import { fileUrl } from "../../utils/mediaUrls";
 
 interface ImageEditorProps {
   item: MediaItem;
@@ -91,7 +92,7 @@ export function ImageEditor({ item: initialItem, onClose, onSuccess }: ImageEdit
 
   const [brushSize, setBrushSize] = useState(10);
 
-  const mediaUrl = `/api/v1/media/files/${currentItem.filePath}`;
+  const mediaUrl = fileUrl(currentItem.filePath);
 
   useEffect(() => {
     setImageId(currentItem.id);

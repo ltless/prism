@@ -36,12 +36,17 @@ func NewPinLock(db *sql.DB) *PinLock {
 // duration. The lock is read fresh from the database on every call, so a lock
 // acquired through one route or instance is honoured by all others.
 func (l *PinLock) Locked(userID string) (bool, time.Duration) {
-	var until sql.NullTime
-	err := l.db.QueryRow("SELECT vault_locked_until FROM users WHERE id = $1", userID).Scan(&until)
-	if err != nil || !until.Valid {
+	// Compute the remaining time with the database clock: RecordFailure writes
+	// vault_locked_until as NOW() + interval, so comparing against a Go
+	// time.Now() on another host/clock can misreport an active lock as expired.
+	var remainingSeconds sql.NullFloat64
+	err := l.db.QueryRow(
+		"SELECT (EXTRACT(EPOCH FROM (vault_locked_until - NOW())))::double precision FROM users WHERE id = $1",
+		userID).Scan(&remainingSeconds)
+	if err != nil || !remainingSeconds.Valid || remainingSeconds.Float64 <= 0 {
 		return false, 0
 	}
-	remaining := time.Until(until.Time)
+	remaining := time.Duration(remainingSeconds.Float64 * float64(time.Second))
 	if remaining <= 0 {
 		return false, 0
 	}

@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { MediaItem } from "../types";
+import { toast } from "sonner";
+import type { MediaItem, MediaSort } from "../types";
 import {
   hasTimelineMonth,
   sortItemsByTimeline,
@@ -14,11 +15,13 @@ import { useTimelineSummary } from "./useTimelineSummary";
 interface MediaLibraryDataArgs {
   initialItems: MediaItem[];
   total: number;
+  initialCursor?: string;
   initialFolderId: string | null;
   initialFavorite: boolean;
   initialSmartFilter: { categories: string[]; minScore: number } | null;
   allFolders: boolean;
   timelineLayout: boolean;
+  sort: MediaSort;
   q: string | null;
   view: string | null;
 }
@@ -32,12 +35,16 @@ async function fetchPage(args: {
   page: number;
   timeline: boolean;
   allFolders: boolean;
+  sort: MediaSort;
+  cursor?: string | null;
 }) {
   const { fetchLibraryPageAction }: { fetchLibraryPageAction: FetchLibraryPageAction } =
     await import("../services/mediaSearch");
   return fetchLibraryPageAction(args.folderId, args.favorite, args.smartFilter, args.page, {
     timeline: args.timeline,
     allFolders: args.allFolders,
+    sort: args.sort,
+    cursor: args.cursor,
   });
 }
 
@@ -46,11 +53,12 @@ async function fetchPage(args: {
  * media library. Keeps MediaLibrary focused on composition.
  */
 export function useMediaLibraryState({
-  initialItems, total, initialFolderId, initialFavorite, initialSmartFilter,
-  allFolders, timelineLayout, q, view,
+  initialItems, total, initialCursor, initialFolderId, initialFavorite, initialSmartFilter,
+  allFolders, timelineLayout, sort, q, view,
 }: MediaLibraryDataArgs) {
   const [allItems, setAllItems] = useState<MediaItem[]>(initialItems);
   const [page, setPage] = useState(1);
+  const [cursor, setCursor] = useState(initialCursor ?? "");
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingRef = useRef(false);
   const [prevInitial, setPrevInitial] = useState(initialItems);
@@ -65,10 +73,15 @@ export function useMediaLibraryState({
   // Reset accumulated pages when the server sends fresh page-1 data
   // (router.refresh / folder switch). Render-phase reset — the pattern
   // ImageEditor.tsx already uses — instead of set-state-in-effect.
+  const [prevInitialCursor, setPrevInitialCursor] = useState(initialCursor);
   if (initialItems !== prevInitial) {
     setPrevInitial(initialItems);
     setAllItems(initialItems);
     setPage(1);
+  }
+  if (initialCursor !== prevInitialCursor) {
+    setPrevInitialCursor(initialCursor);
+    setCursor(initialCursor ?? "");
   }
 
   const hasMore = allItems.length < total;
@@ -85,6 +98,8 @@ export function useMediaLibraryState({
         page: page + 1,
         timeline: timelineLayout,
         allFolders,
+        sort,
+        cursor: cursor || null,
       });
       if (res.success) {
         setAllItems(prev => {
@@ -92,12 +107,17 @@ export function useMediaLibraryState({
           return [...prev, ...res.items.filter((i: MediaItem) => !seen.has(i.id))];
         });
         setPage(p => p + 1);
+        setCursor(res.nextCursor);
+      } else {
+        toast.error("Failed to load more: " + (res.error || "Unknown error"));
       }
+    } catch {
+      toast.error("Failed to load more");
     } finally {
       loadingRef.current = false;
       setLoadingMore(false);
     }
-  }, [page, hasMore, initialFolderId, initialFavorite, initialSmartFilter, timelineLayout, allFolders]);
+  }, [page, cursor, hasMore, initialFolderId, initialFavorite, initialSmartFilter, timelineLayout, allFolders, sort]);
 
   const removeItem = useCallback((id: string) => {
     setAllItems(prev => prev.filter(item => item.id !== id));
@@ -146,6 +166,7 @@ export function useMediaLibraryState({
     try {
       const seen = new Set(accumulated.map(i => i.id));
       let nextPage = page + 1;
+      let nextCursor = cursor || null;
       while (!reached && accumulated.length < total) {
         const res = await fetchPage({
           folderId: initialFolderId,
@@ -154,15 +175,23 @@ export function useMediaLibraryState({
           page: nextPage,
           timeline: true,
           allFolders,
+          sort: "timeline",
+          cursor: nextCursor,
         });
-        if (!res.success || res.items.length === 0) break;
+        if (!res.success) {
+          toast.error("Failed to load timeline: " + (res.error || "Unknown error"));
+          break;
+        }
+        if (res.items.length === 0) break;
         const fresh = res.items.filter((i: MediaItem) => !seen.has(i.id));
         if (fresh.length === 0) break;
         fresh.forEach(i => seen.add(i.id));
         accumulated = [...accumulated, ...fresh];
         setAllItems(accumulated);
         setPage(nextPage);
+        setCursor(res.nextCursor);
         nextPage++;
+        nextCursor = res.nextCursor || null;
         reached = hasTimelineMonth(accumulated, year, month);
       }
     } finally {
@@ -172,7 +201,7 @@ export function useMediaLibraryState({
       setJumpLoadingKey(null);
     }
     return true;
-  }, [q, displayedItems, allItems, page, total, initialFolderId, initialFavorite, initialSmartFilter, allFolders]);
+  }, [q, displayedItems, allItems, page, cursor, total, initialFolderId, initialFavorite, initialSmartFilter, allFolders]);
 
   const handleJumpHandled = useCallback(() => setJumpTarget(null), []);
 

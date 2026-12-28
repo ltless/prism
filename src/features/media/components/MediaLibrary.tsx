@@ -20,11 +20,14 @@ import { useMediaSelection } from "../hooks/useMediaSelection";
 import { useMediaLibraryState } from "../hooks/useMediaLibraryState";
 import { downloadBatchAsZip } from "../utils/zipHelper";
 import { hasTimelineMonth } from "../utils/timeline";
+import { normalizeMediaSort } from "../utils/sort";
+import type { MediaSort } from "../types";
 
 interface MediaLibraryProps {
   initialItems: MediaItem[];
   folders: FolderType[];
   total: number;
+  initialCursor?: string;
   initialFolderId: string | null;
   initialFavorite: boolean;
   initialSmartFilter: { categories: string[]; minScore: number } | null;
@@ -201,11 +204,18 @@ function parseLibraryScope(searchParams: URLSearchParams, enableTimelineLayout: 
   const q = searchParams.get('q');
   const timelineView = view === "timeline";
   const activeFolderId = timelineView ? null : searchParams.get('f');
+  const rawSort = searchParams.get('sort');
+  const sort: MediaSort = rawSort
+    ? normalizeMediaSort(rawSort)
+    : enableTimelineLayout
+      ? "timeline"
+      : "newest";
   // Timeline grouping is the default presentation for Library; vault opts out.
-  const timelineLayout = enableTimelineLayout && !q;
+  // Any explicit sort order other than timeline renders a flat server-sorted grid.
+  const timelineLayout = enableTimelineLayout && !q && sort === "timeline";
   // Root Library spans every folder; folder/favorite views keep their scope,
   // matching the backend's folder_id behavior.
-  const allFolders = timelineView || (timelineLayout && !activeFolderId && !view);
+  const allFolders = timelineView || (enableTimelineLayout && !activeFolderId && !view);
   const isLibraryMode = view === null || view === "timeline" || view === "recent" || view === "favorite";
   return {
     view,
@@ -213,8 +223,10 @@ function parseLibraryScope(searchParams: URLSearchParams, enableTimelineLayout: 
     filterType: searchParams.get('type'),
     filterFrom: searchParams.get('from'),
     filterTo: searchParams.get('to'),
+    filterDateField: searchParams.get('date_field') === 'uploaded' ? 'uploaded' as const : 'captured' as const,
     searchMode: searchParams.get('mode') === 'name' ? 'name' as const : 'describe' as const,
     activeFolderId,
+    sort,
     timelineLayout,
     allFolders,
     showModeTabs: enableTimelineLayout && !q && !activeFolderId && isLibraryMode,
@@ -232,14 +244,14 @@ function resolveLibraryTitle(
   return fallbackTitle ?? "Library";
 }
 
-export default function MediaLibrary({ initialItems, folders = EMPTY_FOLDERS, total, initialFolderId, initialFavorite, initialSmartFilter, title, enableTimelineLayout = true }: MediaLibraryProps) {
+export default function MediaLibrary({ initialItems, folders = EMPTY_FOLDERS, total, initialCursor, initialFolderId, initialFavorite, initialSmartFilter, title, enableTimelineLayout = true }: MediaLibraryProps) {
   const clearSearch = useClearSearch();
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const {
-    view, q, filterType, filterFrom, filterTo, searchMode,
-    activeFolderId, timelineLayout, allFolders, showModeTabs,
+    view, q, filterType, filterFrom, filterTo, filterDateField, searchMode,
+    activeFolderId, sort, timelineLayout, allFolders, showModeTabs,
   } = parseLibraryScope(searchParams, enableTimelineLayout);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -252,8 +264,8 @@ export default function MediaLibrary({ initialItems, folders = EMPTY_FOLDERS, to
     hasMore, loadingMore, displayedItems, timelineBuckets, jumpTarget, jumpLoadingKey,
     handleJumpHandled, handleTimelineJump, loadMore, removeItem,
   } = useMediaLibraryState({
-    initialItems, total, initialFolderId, initialFavorite, initialSmartFilter,
-    allFolders, timelineLayout, q, view,
+    initialItems, total, initialCursor, initialFolderId, initialFavorite, initialSmartFilter,
+    allFolders, timelineLayout, sort, q, view,
   });
 
   useEffect(() => {
@@ -270,6 +282,7 @@ export default function MediaLibrary({ initialItems, folders = EMPTY_FOLDERS, to
     mimeType: filterType,
     dateFrom: filterFrom,
     dateTo: filterTo,
+    dateField: filterDateField,
     mode: searchMode,
   });
 
@@ -291,6 +304,13 @@ export default function MediaLibrary({ initialItems, folders = EMPTY_FOLDERS, to
     p.delete("layout");
     if (next === "library") p.delete("v");
     else p.set("v", next);
+    pushParams(p);
+  }, [searchParams, pushParams]);
+
+  const handleSortChange = useCallback((next: MediaSort) => {
+    const p = new URLSearchParams(searchParams.toString());
+    if (next === "timeline") p.delete("sort");
+    else p.set("sort", next);
     pushParams(p);
   }, [searchParams, pushParams]);
 
@@ -349,6 +369,8 @@ export default function MediaLibrary({ initialItems, folders = EMPTY_FOLDERS, to
   onClearSelection={() => setSelectedIds(new Set())}
   mode={view === "favorite" ? "favorite" : "library"}
   onModeChange={showModeTabs ? handleModeChange : undefined}
+  sort={sort}
+  onSortChange={enableTimelineLayout && !q ? handleSortChange : undefined}
  />
 
   <LibraryBody

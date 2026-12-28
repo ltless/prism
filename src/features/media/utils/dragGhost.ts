@@ -1,4 +1,5 @@
-export const THUMB_URL = (filePath: string) => `/api/v1/media/files/${filePath}?thumb=1`;
+import { thumbUrl } from "./mediaUrls";
+export const THUMB_URL = (filePath: string) => thumbUrl(filePath);
 
 const CARD_SIZE = 96;
 const FAN_OFFSET = 10;

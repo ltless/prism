@@ -152,6 +152,117 @@ func TestService_PeopleListAndGetPersonVisibility(t *testing.T) {
 	}
 }
 
+func TestService_PeoplePagination(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	defer tdb.Close()
+
+	const totalPeople = 5
+	for i := 0; i < totalPeople; i++ {
+		m := createPeopleTestMedia(t, svc, "pg"+string(rune('a'+i)), "Photo")
+		pid := "person-" + string(rune('a'+i))
+		insertPerson(t, tdb, "test-user", pid, "", testVec(i), 1, int64(i+1))
+		insertFace(t, tdb, "test-user", "pf"+string(rune('a'+i)), m.ID, pid, 0.9, testVec(i))
+	}
+
+	page1, err := svc.ListPeoplePaged(ctx, "test-user", false, 1, 2)
+	if err != nil {
+		t.Fatalf("page1: %v", err)
+	}
+	if page1.Total != totalPeople || len(page1.Items) != 2 || !page1.HasMore || page1.Page != 1 || page1.Limit != 2 {
+		t.Fatalf("page1 = %+v", page1)
+	}
+	page3, err := svc.ListPeoplePaged(ctx, "test-user", false, 3, 2)
+	if err != nil {
+		t.Fatalf("page3: %v", err)
+	}
+	if page3.Total != totalPeople || len(page3.Items) != 1 || page3.HasMore {
+		t.Fatalf("page3 = %+v", page3)
+	}
+	// Out-of-range page keeps total but has no items.
+	page9, err := svc.ListPeoplePaged(ctx, "test-user", false, 9, 2)
+	if err != nil {
+		t.Fatalf("page9: %v", err)
+	}
+	if page9.Total != totalPeople || len(page9.Items) != 0 || page9.HasMore {
+		t.Fatalf("page9 = %+v", page9)
+	}
+
+	// Person detail pagination: 5 photos, 2 per page.
+	person := page1.Items[0]
+	for i := 0; i < 4; i++ {
+		m := createPeopleTestMedia(t, svc, "pd"+string(rune('a'+i)), "Photo")
+		insertFace(t, tdb, "test-user", "pdf"+string(rune('a'+i)), m.ID, person.ID, 0.8, testVec(0))
+	}
+	detail1, err := svc.GetPersonPaged(ctx, "test-user", person.ID, false, 1, 2)
+	if err != nil {
+		t.Fatalf("detail page1: %v", err)
+	}
+	if detail1.Total != 5 || len(detail1.Items) != 2 || !detail1.HasMore || detail1.Page != 1 || detail1.Limit != 2 {
+		t.Fatalf("detail1 = %+v", detail1)
+	}
+	detail3, err := svc.GetPersonPaged(ctx, "test-user", person.ID, false, 3, 2)
+	if err != nil {
+		t.Fatalf("detail page3: %v", err)
+	}
+	if detail3.Total != 5 || len(detail3.Items) != 1 || detail3.HasMore {
+		t.Fatalf("detail3 = %+v", detail3)
+	}
+}
+
+func TestHandler_PeoplePaginationParams(t *testing.T) {
+	e, h, token, _ := setupMediaHandler(t)
+	registerPeopleRoutes(e, h)
+	ctx := context.Background()
+
+	tdb, err := h.svc.pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	defer tdb.Close()
+	for i := 0; i < 3; i++ {
+		m := createPeopleTestMedia(t, h.svc, "hp"+string(rune('a'+i)), "Photo")
+		pid := "hp-" + string(rune('a'+i))
+		insertPerson(t, tdb, "test-user", pid, "", testVec(i), 1, int64(i+1))
+		insertFace(t, tdb, "test-user", "hf"+string(rune('a'+i)), m.ID, pid, 0.9, testVec(i))
+	}
+
+	rec := testRequest(e, "GET", "/api/v1/people?page=1&limit=2", token, "", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list page1 = %d: %s", rec.Code, rec.Body.String())
+	}
+	var list PeopleResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if list.Total != 3 || len(list.Items) != 2 || !list.HasMore {
+		t.Fatalf("list = %+v", list)
+	}
+
+	rec = testRequest(e, "GET", "/api/v1/people?page=2&limit=2", token, "", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode list page2: %v", err)
+	}
+	if list.Total != 3 || len(list.Items) != 1 || list.HasMore {
+		t.Fatalf("list page2 = %+v", list)
+	}
+
+	rec = testRequest(e, "GET", "/api/v1/people/"+list.Items[0].ID+"?page=1&limit=1", token, "", "")
+	var detail PersonDetail
+	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+		t.Fatalf("decode detail: %v", err)
+	}
+	if rec.Code != http.StatusOK || detail.Total != 1 || len(detail.Items) != 1 || detail.HasMore {
+		t.Fatalf("detail = %+v", detail)
+	}
+}
+
 func TestService_RenamePersonValidation(t *testing.T) {
 	pool := setupTenantDB(t)
 	svc := NewService(pool, nil)
@@ -440,6 +551,8 @@ func registerPeopleRoutes(e *echo.Echo, h *Handler) {
 	e.PATCH("/api/v1/people/:id", h.PersonRename)
 	e.DELETE("/api/v1/people/:id", h.PersonDelete)
 	e.POST("/api/v1/people/merge", h.PersonMerge)
+	e.GET("/api/v1/people/:id/merge-candidates", h.PersonMergeCandidates)
+	e.POST("/api/v1/people/:id/move-media", h.PersonMoveMedia)
 	e.POST("/api/v1/people/recluster", h.PersonRecluster)
 	e.POST("/api/v1/people/:id/split", h.PersonSplit)
 	e.POST("/api/v1/people/:id/remove", h.PersonRemove)
@@ -649,6 +762,31 @@ func TestHandler_FaceCrop(t *testing.T) {
 	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "max-age") {
 		t.Fatalf("crop cache-control = %q", cc)
 	}
+	etag := rec.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("crop ETag is empty")
+	}
+	// A matching If-None-Match revalidates to 304 without re-rendering.
+	req304 := httptest.NewRequest("GET", "/api/v1/people/faces/f1/crop", nil)
+	req304.Header.Set("Authorization", "Bearer "+token)
+	req304.Header.Set("If-None-Match", etag)
+	rec304 := httptest.NewRecorder()
+	e.ServeHTTP(rec304, req304)
+	if rec304.Code != http.StatusNotModified {
+		t.Fatalf("conditional crop = %d, want 304", rec304.Code)
+	}
+	if rec304.Body.Len() != 0 {
+		t.Fatalf("304 body must be empty, got %d bytes", rec304.Body.Len())
+	}
+	// A stale validator still gets the full image.
+	reqMismatch := httptest.NewRequest("GET", "/api/v1/people/faces/f1/crop", nil)
+	reqMismatch.Header.Set("Authorization", "Bearer "+token)
+	reqMismatch.Header.Set("If-None-Match", `"stale"`)
+	recMismatch := httptest.NewRecorder()
+	e.ServeHTTP(recMismatch, reqMismatch)
+	if recMismatch.Code != http.StatusOK {
+		t.Fatalf("stale If-None-Match crop = %d, want 200", recMismatch.Code)
+	}
 	cropped, err := jpeg.Decode(bytes.NewReader(rec.Body.Bytes()))
 	if err != nil {
 		t.Fatalf("decode crop: %v", err)
@@ -670,6 +808,16 @@ func TestHandler_FaceCrop(t *testing.T) {
 	}
 	if rec := testRequest(e, "GET", "/api/v1/people/faces/f1/crop", token, "", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("locked vault crop = %d, want 404", rec.Code)
+	}
+	// A cached validator must not bypass vault lock: visibility is checked
+	// before If-None-Match.
+	reqLocked := httptest.NewRequest("GET", "/api/v1/people/faces/f1/crop", nil)
+	reqLocked.Header.Set("Authorization", "Bearer "+token)
+	reqLocked.Header.Set("If-None-Match", etag)
+	recLocked := httptest.NewRecorder()
+	e.ServeHTTP(recLocked, reqLocked)
+	if recLocked.Code != http.StatusNotFound {
+		t.Fatalf("locked vault conditional crop = %d, want 404", recLocked.Code)
 	}
 	vaultTok, err := h.vaultMgr.Issue("test-user")
 	if err != nil {
@@ -725,5 +873,179 @@ func TestRenderFaceCropJPEGClampsEdges(t *testing.T) {
 	}
 	if b := out.Bounds(); b.Dx() != 128 || b.Dy() != 128 {
 		t.Fatalf("rendered crop = %dx%d, want 128x128", b.Dx(), b.Dy())
+	}
+}
+
+func TestService_MergeCandidatesRanksAndFilters(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+
+	m1 := createPeopleTestMedia(t, svc, "mc1", "One")
+	m2 := createPeopleTestMedia(t, svc, "mc2", "Two")
+	m3 := createPeopleTestMedia(t, svc, "mc3", "Three")
+	vaulted := createPeopleTestMedia(t, svc, "mc4", "Vaulted")
+	if err := svc.Update(ctx, "test-user", vaulted.ID, map[string]interface{}{"is_vault": true}); err != nil {
+		t.Fatalf("vault media: %v", err)
+	}
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	defer tdb.Close()
+
+	base := testVec(0)
+	closeVec := make([]float32, 512)
+	closeVec[0] = 0.9
+	closeVec[1] = float32(math.Sqrt(1 - 0.81))
+	far := testVec(2)
+
+	insertPerson(t, tdb, "test-user", "src", "Source", base, 1, 1)
+	insertPerson(t, tdb, "test-user", "near", "Near", closeVec, 1, 2)
+	insertPerson(t, tdb, "test-user", "far", "Far", far, 1, 3)
+	insertPerson(t, tdb, "test-user", "vault", "Vault", base, 1, 4)
+	insertFace(t, tdb, "test-user", "mcf1", m1.ID, "src", 0.9, base)
+	insertFace(t, tdb, "test-user", "mcf2", m2.ID, "near", 0.9, closeVec)
+	insertFace(t, tdb, "test-user", "mcf3", m3.ID, "far", 0.9, far)
+	insertFace(t, tdb, "test-user", "mcf4", vaulted.ID, "vault", 0.9, base)
+
+	items, err := svc.MergeCandidates(ctx, "test-user", "src", false, 10)
+	if err != nil {
+		t.Fatalf("MergeCandidates: %v", err)
+	}
+	if len(items) != 2 || items[0].ID != "near" || items[1].ID != "far" {
+		t.Fatalf("candidates = %+v, want near then far (vault hidden, source excluded)", items)
+	}
+	if items[0].Similarity < 0.89 || items[0].Similarity > 0.91 || !items[0].ClusterMatch {
+		t.Fatalf("near candidate = %+v, want ~0.9 and cluster match", items[0])
+	}
+	if items[1].Similarity > 0.01 || items[1].ClusterMatch {
+		t.Fatalf("far candidate = %+v, want ~0 and no cluster match", items[1])
+	}
+
+	// Unlocked vault people are included; tied similarity keeps photo order.
+	unlocked, err := svc.MergeCandidates(ctx, "test-user", "src", true, 10)
+	if err != nil {
+		t.Fatalf("MergeCandidates unlocked: %v", err)
+	}
+	if len(unlocked) != 3 {
+		t.Fatalf("unlocked candidates = %+v, want 3", unlocked)
+	}
+	if _, err := svc.MergeCandidates(ctx, "test-user", "missing", false, 10); !errors.Is(err, ErrPersonNotFound) {
+		t.Fatalf("missing candidates err = %v, want ErrPersonNotFound", err)
+	}
+}
+
+func TestService_MovePersonMedia(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+
+	m1 := createPeopleTestMedia(t, svc, "mv1", "One")
+	m2 := createPeopleTestMedia(t, svc, "mv2", "Two")
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	defer tdb.Close()
+	insertPerson(t, tdb, "test-user", "p1", "Alice", testVec(0), 2, 1)
+	insertPerson(t, tdb, "test-user", "p2", "Bob", testVec(1), 1, 2)
+	insertFace(t, tdb, "test-user", "mf1", m1.ID, "p1", 0.9, testVec(0))
+	insertFace(t, tdb, "test-user", "mf2", m2.ID, "p1", 0.8, testVec(0))
+	insertFace(t, tdb, "test-user", "mf3", m2.ID, "p2", 0.9, testVec(1))
+
+	deleted, err := svc.MovePersonMedia(ctx, "test-user", "p1", m1.ID, "p2")
+	if err != nil || deleted {
+		t.Fatalf("MovePersonMedia = deleted %v err %v, want moved with source kept", deleted, err)
+	}
+	var sourceFaces, targetFaces int
+	var manual bool
+	if err := tdb.QueryRow(ctx, `SELECT COUNT(*) FROM media_faces WHERE person_id = 'p1'`).Scan(&sourceFaces); err != nil {
+		t.Fatalf("count source faces: %v", err)
+	}
+	if err := tdb.QueryRow(ctx, `SELECT COUNT(*) FROM media_faces WHERE person_id = 'p2'`).Scan(&targetFaces); err != nil {
+		t.Fatalf("count target faces: %v", err)
+	}
+	if err := tdb.QueryRow(ctx, `SELECT manual FROM media_faces WHERE id = 'mf1'`).Scan(&manual); err != nil {
+		t.Fatalf("load moved face: %v", err)
+	}
+	if sourceFaces != 1 || targetFaces != 2 || !manual {
+		t.Fatalf("after move: source=%d target=%d manual=%v, want 1, 2, true", sourceFaces, targetFaces, manual)
+	}
+	var count int
+	if err := tdb.QueryRow(ctx, `SELECT face_count FROM people WHERE id = 'p2'`).Scan(&count); err != nil {
+		t.Fatalf("load target count: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("target face_count = %d, want 2", count)
+	}
+
+	// Moving p1's last face removes the empty source person.
+	deleted, err = svc.MovePersonMedia(ctx, "test-user", "p1", m2.ID, "p2")
+	if err != nil || !deleted {
+		t.Fatalf("second move = deleted %v err %v, want source deleted", deleted, err)
+	}
+	if _, err := svc.MovePersonMedia(ctx, "test-user", "p2", m1.ID, "p2"); !errors.Is(err, ErrFaceNotFound) {
+		t.Fatalf("same person move err = %v, want ErrFaceNotFound", err)
+	}
+	if _, err := svc.MovePersonMedia(ctx, "test-user", "p2", "missing-media", "p1"); !errors.Is(err, ErrPersonNotFound) {
+		t.Fatalf("missing target err = %v, want ErrPersonNotFound", err)
+	}
+}
+
+func TestHandler_PersonMoveMediaAndCandidates(t *testing.T) {
+	e, h, token, _ := setupMediaHandler(t)
+	registerPeopleRoutes(e, h)
+	ctx := context.Background()
+
+	m1 := createPeopleTestMedia(t, h.svc, "hmc1", "One")
+	m2 := createPeopleTestMedia(t, h.svc, "hmc2", "Two")
+	tdb, err := h.svc.pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant db: %v", err)
+	}
+	defer tdb.Close()
+	insertPerson(t, tdb, "test-user", "p1", "Alice", testVec(0), 1, 1)
+	insertPerson(t, tdb, "test-user", "p2", "Bob", testVec(1), 1, 2)
+	insertFace(t, tdb, "test-user", "hmf1", m1.ID, "p1", 0.9, testVec(0))
+	insertFace(t, tdb, "test-user", "hmf2", m2.ID, "p2", 0.9, testVec(1))
+
+	rec := testRequest(e, "GET", "/api/v1/people/p1/merge-candidates", token, "", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("candidates = %d: %s", rec.Code, rec.Body.String())
+	}
+	var candidates struct {
+		Items []MergeCandidate `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &candidates); err != nil {
+		t.Fatalf("decode candidates: %v", err)
+	}
+	if len(candidates.Items) != 1 || candidates.Items[0].ID != "p2" {
+		t.Fatalf("candidates = %+v", candidates.Items)
+	}
+	rec = testRequest(e, "GET", "/api/v1/people/missing/merge-candidates", token, "", "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing candidates = %d, want 404", rec.Code)
+	}
+
+	body := `{"media_id":"` + m1.ID + `","target_id":"p2"}`
+	rec = testRequest(e, "POST", "/api/v1/people/p1/move-media", token, "application/json", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("move media = %d: %s", rec.Code, rec.Body.String())
+	}
+	var moved struct {
+		Success       bool   `json:"success"`
+		SourceDeleted bool   `json:"sourceDeleted"`
+		TargetID      string `json:"targetId"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &moved); err != nil {
+		t.Fatalf("decode move: %v", err)
+	}
+	if !moved.Success || !moved.SourceDeleted || moved.TargetID != "p2" {
+		t.Fatalf("move response = %+v", moved)
+	}
+	rec = testRequest(e, "POST", "/api/v1/people/p2/move-media", token, "application/json", `{"media_id":"x","target_id":"p2"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("same target move = %d, want 400", rec.Code)
 	}
 }

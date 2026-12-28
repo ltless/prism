@@ -39,6 +39,8 @@ test.describe('Registration', () => {
   test('register rejects a wrong invite code', async ({ page }) => {
     const register = new RegisterPage(page);
     await register.goto();
+    await expect(page.locator('#username')).toBeVisible();
+    test.skip((await page.locator('#inviteCode').count()) === 0, 'invite gate is disabled');
     await register.register(`e2e-bad-${Date.now()}`, TEST_PASS, 'definitely-not-the-code');
 
     // Rejected: inline error (Next's route announcer is also role=alert — take first), no redirect

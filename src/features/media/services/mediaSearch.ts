@@ -9,7 +9,7 @@ import type { TimelineBucket } from "../utils/timeline";
 export async function searchMediaAction(
   query: string,
   folderId?: string | null,
-  filters?: { mimeType?: string | null; dateFrom?: string | null; dateTo?: string | null; mode?: "name" | "describe" | null },
+  filters?: { mimeType?: string | null; dateFrom?: string | null; dateTo?: string | null; mode?: "name" | "describe" | null; dateField?: "captured" | "uploaded" | null },
 ) {
   return safeAction("searchMedia", async () => {
     const params = new URLSearchParams();
@@ -23,6 +23,7 @@ export async function searchMediaAction(
     if (filters?.dateTo) {
       params.set("date_to", String(new Date(filters.dateTo).getTime()));
     }
+    if (filters?.dateField === "uploaded") params.set("date_field", "uploaded");
 
     const resp = await goFetch<GoMediaListResponse>(
       `/api/v1/media/search?${params.toString()}`,
@@ -41,11 +42,12 @@ export async function fetchLibraryPageAction(
   favorite: boolean,
   smart: { categories: string[]; minScore: number } | null,
   page: number,
-  options?: { timeline?: boolean; allFolders?: boolean },
+  options?: { timeline?: boolean; allFolders?: boolean; sort?: string; cursor?: string | null },
 ) {
   return safeAction("fetchLibraryPage", async () => {
     const params = new URLSearchParams({ page: String(page), limit: "200" });
-    if (options?.timeline) params.set("sort", "timeline");
+    if (options?.sort) params.set("sort", options.sort);
+    else if (options?.timeline) params.set("sort", "timeline");
     if (options?.allFolders) params.set("all_folders", "true");
     else if (folderId) params.set("folder_id", folderId);
     if (favorite) params.set("is_favorite", "true");
@@ -54,9 +56,10 @@ export async function fetchLibraryPageAction(
       params.set("categories", smart.categories.join(","));
       params.set("minScore", String(smart.minScore));
     }
+    if (options?.cursor) params.set("cursor", options.cursor);
 
     const resp = await goFetch<GoMediaListResponse>(`/api/v1/media/dashboard?${params.toString()}`);
-    return { items: resp.items.map(mapMedia), total: resp.total };
+    return { items: resp.items.map(mapMedia), total: resp.total, nextCursor: resp.nextCursor ?? "" };
   });
 }
 

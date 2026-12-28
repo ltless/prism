@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,361 +8,121 @@ import { AnimatePresence } from "motion/react";
 import {
   ArrowsClockwise,
   ArrowLeft,
-  Check,
   PencilSimple,
   Scissors,
+  Spinner,
   Trash,
   UserMinus,
+  UserSwitch,
   UsersThree,
-  X,
 } from "@phosphor-icons/react";
-import { cn } from "@/core/utils/cn";
 import { useConfirm } from "@/shared/hooks/useConfirm";
 import { Lightbox } from "./Lightbox";
 import { MEDIA_GRID_CLASS } from "./library/mediaGridLayout";
 import {
   deletePersonAction,
-  mergePeopleAction,
+  fetchPeoplePageAction,
+  fetchPersonMediaPageAction,
   reclusterPeopleAction,
   removePersonMediaAction,
-  renamePersonAction,
   splitPersonMediaAction,
 } from "../services/peopleActions";
 import type { Folder, MediaItem, PersonDetail, PersonSummary } from "../types";
+import { thumbUrl } from "../utils/mediaUrls";
+import { PeopleEmptyState } from "./people/PeopleEmptyState";
+import { PersonAvatar } from "./people/PersonAvatar";
+import { PersonMergeModal } from "./people/PersonMergeModal";
+import { PersonMoveModal } from "./people/PersonMoveModal";
+import { PersonRenameModal } from "./people/PersonRenameModal";
+import { personLabel } from "./people/personLabel";
 
 interface PeopleViewProps {
   people: PersonSummary[];
+  peopleTotal?: number;
+  peopleHasMore?: boolean;
   detail: PersonDetail | null;
   personNotFound?: boolean;
   folders: Folder[];
 }
 
-function faceCropUrl(faceId: string): string {
-  return `/api/v1/people/faces/${encodeURIComponent(faceId)}/crop`;
-}
-
-function personLabel(person: PersonSummary): string {
-  return person.name.trim() || "Unnamed person";
-}
-
-function PersonAvatar({
-  person,
-  className,
-  sizes,
-  priority,
-  decorative = false,
-}: {
-  person: PersonSummary;
-  className?: string;
-  sizes: string;
-  priority?: boolean;
-  decorative?: boolean;
-}) {
-  return (
-    <div className={cn("relative overflow-hidden rounded-full bg-surface-bg/70", className)}>
-      {person.coverFaceId ? (
-        <Image
-          src={faceCropUrl(person.coverFaceId)}
-          alt={decorative ? "" : personLabel(person)}
-          fill
-          sizes={sizes}
-          className="object-cover"
-          unoptimized
-          priority={priority}
-        />
-      ) : (
-        <div className="flex h-full w-full items-center justify-center text-muted-text/50">
-          <UsersThree size={28} weight="light" />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PeopleEmptyState() {
-  return (
-    <div className="flex min-h-[45vh] items-center justify-center p-6">
-      <div className="flex w-full max-w-md flex-col items-center gap-5 text-center">
-        <div className="relative flex h-20 w-20 items-center justify-center">
-          <div className="glass-chip absolute inset-0 rounded-full" />
-          <UsersThree size={32} weight="light" className="relative text-main-text/50" />
-        </div>
-        <div className="space-y-2">
-          <p className="text-[15px] font-medium tracking-tight text-main-text">No people yet</p>
-          <p className="mx-auto max-w-[330px] text-[13px] leading-relaxed text-muted-text">
-            People are grouped automatically as AI indexing detects faces in your photos. Make sure
-            AI indexing is enabled and the optional face models are installed.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PersonRenameModal({
-  person,
-  onClose,
-  onSaved,
-}: {
-  person: PersonSummary;
-  onClose: () => void;
-  onSaved: (name: string) => void;
-}) {
-  const [name, setName] = useState(person.name);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const trimmed = name.trim();
-  const unchanged = trimmed === person.name.trim();
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, saving]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (saving || unchanged) return;
-    setSaving(true);
-    setError(null);
-    const res = await renamePersonAction(person.id, trimmed);
-    setSaving(false);
-    if (!res.success) {
-      setError(res.error);
-      return;
-    }
-    onSaved(trimmed);
-    onClose();
-  };
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="person-rename-title"
-      className="fixed inset-0 z-modal flex items-center justify-center p-4"
-    >
-      <div className="glass-overlay absolute inset-0" onClick={onClose} />
-      <div className="glass-strong relative z-10 flex w-full max-w-md flex-col overflow-hidden rounded-[2rem] p-5 sm:p-6">
-        <div className="mb-5 flex items-center justify-between gap-3 border-b border-main-border/50 pb-4">
-          <h3 id="person-rename-title" className="text-[13px] font-medium tracking-[-0.01em] text-main-text">
-            Rename person
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-text transition-colors hover:bg-main-text/[0.06] hover:text-main-text"
-          >
-            <X size={14} weight="light" />
-          </button>
-        </div>
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="space-y-2">
-            <label
-              htmlFor="person-rename-input"
-              className="block px-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-text"
-            >
-              Person name
-            </label>
-            <input
-              id="person-rename-input"
-              type="text"
-              value={name}
-              maxLength={80}
-              autoFocus
-              placeholder="Enter a name"
-              onChange={(e) => setName(e.target.value)}
-              className="glass-input h-11 w-full rounded-full px-4 text-[13px] font-medium text-main-text outline-none transition-shadow focus:ring-2 focus:ring-primary/40"
-            />
-            <p className="px-1 text-[11px] text-muted-text/70">Leave empty to keep this person unnamed.</p>
-          </div>
-          {error && (
-            <p role="alert" className="text-[12px] text-main-text">
-              {error}
-            </p>
-          )}
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="glass-chip h-10 flex-1 cursor-pointer rounded-full text-[12px] font-medium text-main-text transition-colors hover:bg-main-text/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving || unchanged}
-              className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-primary text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {saving ? (
-                "Saving..."
-              ) : (
-                <>
-                  <Check size={12} weight="fill" />
-                  Save
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function PersonMergeModal({
-  person,
-  candidates,
-  onClose,
-  onMerged,
-}: {
-  person: PersonSummary;
-  candidates: PersonSummary[];
-  onClose: () => void;
-  onMerged: (targetId: string) => void;
-}) {
-  const [targetId, setTargetId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, saving]);
-
-  const handleMerge = async () => {
-    if (!targetId || saving) return;
-    setSaving(true);
-    setError(null);
-    const res = await mergePeopleAction(person.id, targetId);
-    setSaving(false);
-    if (!res.success) {
-      setError(res.error);
-      return;
-    }
-    onClose();
-    onMerged(targetId);
-  };
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="person-merge-title"
-      className="fixed inset-0 z-modal flex items-center justify-center p-4"
-    >
-      <div className="glass-overlay absolute inset-0" onClick={onClose} />
-      <div className="glass-strong relative z-10 flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-[2rem] p-5 sm:p-6">
-        <div className="mb-4 flex items-center justify-between gap-3 border-b border-main-border/50 pb-4">
-          <h3 id="person-merge-title" className="text-[13px] font-medium tracking-[-0.01em] text-main-text">
-            Merge person
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-text transition-colors hover:bg-main-text/[0.06] hover:text-main-text"
-          >
-            <X size={14} weight="light" />
-          </button>
-        </div>
-        <p className="mb-4 text-[12px] leading-relaxed text-muted-text">
-          Move the photos and faces from {personLabel(person)} into another person. The current person
-          will be removed.
-        </p>
-
-        <div role="radiogroup" aria-label="Choose person" className="custom-scroll -mx-1 mb-4 flex-1 space-y-1.5 overflow-y-auto px-1">
-          {candidates.map((candidate) => {
-            const selected = targetId === candidate.id;
-            return (
-              <label
-                key={candidate.id}
-                className={cn(
-                  "flex cursor-pointer items-center gap-3 rounded-full p-1.5 pr-4 transition-colors",
-                  selected ? "bg-main-text/[0.08]" : "hover:bg-main-text/[0.04]",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="merge-target"
-                  value={candidate.id}
-                  checked={selected}
-                  onChange={() => setTargetId(candidate.id)}
-                  className="sr-only"
-                />
-                <PersonAvatar
-                  person={candidate}
-                  className="h-10 w-10 shrink-0"
-                  sizes="40px"
-                  decorative
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] font-medium text-main-text">
-                    {personLabel(candidate)}
-                  </span>
-                  <span className="block text-[11px] text-muted-text/70 tabular-nums">
-                    {candidate.photoCount} {candidate.photoCount === 1 ? "photo" : "photos"}
-                  </span>
-                </span>
-                <span
-                  className={cn(
-                    "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors",
-                    selected
-                      ? "border-main-text bg-main-text text-app-bg"
-                      : "border-main-border text-transparent",
-                  )}
-                >
-                  <Check size={10} weight="bold" />
-                </span>
-              </label>
-            );
-          })}
-        </div>
-
-        {error && (
-          <p role="alert" className="mb-3 text-[12px] text-main-text">
-            {error}
-          </p>
-        )}
-
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="glass-chip h-10 flex-1 cursor-pointer rounded-full text-[12px] font-medium text-main-text transition-colors hover:bg-main-text/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleMerge}
-            disabled={!targetId || saving}
-            className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-primary text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? "Merging..." : "Merge"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function PeopleView({ people, detail, personNotFound, folders }: PeopleViewProps) {
+export function PeopleView({
+  people,
+  peopleTotal,
+  peopleHasMore,
+  detail,
+  personNotFound,
+  folders,
+}: PeopleViewProps) {
   const router = useRouter();
   const { confirm, ConfirmDialog } = useConfirm();
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [moveItem, setMoveItem] = useState<MediaItem | null>(null);
   const [displayName, setDisplayName] = useState(detail?.name ?? "");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [peopleList, setPeopleList] = useState(people);
+  const [peopleCount, setPeopleCount] = useState(peopleTotal ?? people.length);
+  const [listHasMore, setListHasMore] = useState(peopleHasMore ?? false);
+  const [peoplePage, setPeoplePage] = useState(1);
+  const [loadingPeople, setLoadingPeople] = useState(false);
+  const [prevPeople, setPrevPeople] = useState(people);
+  const [mediaItems, setMediaItems] = useState<MediaItem[]>(detail?.items ?? []);
+  const [mediaPage, setMediaPage] = useState(detail?.page ?? 1);
+  const [mediaHasMore, setMediaHasMore] = useState(detail?.hasMore ?? false);
+  const [loadingMedia, setLoadingMedia] = useState(false);
+  const [prevDetail, setPrevDetail] = useState(detail);
+
+  if (people !== prevPeople) {
+    setPrevPeople(people);
+    setPeopleList(people);
+    setPeopleCount(peopleTotal ?? people.length);
+    setListHasMore(peopleHasMore ?? false);
+    setPeoplePage(1);
+  }
+  if (detail !== prevDetail) {
+    setPrevDetail(detail);
+    setMediaItems(detail?.items ?? []);
+    setMediaPage(detail?.page ?? 1);
+    setMediaHasMore(detail?.hasMore ?? false);
+  }
+
+  const handleLoadMorePeople = async () => {
+    if (loadingPeople || !listHasMore) return;
+    setLoadingPeople(true);
+    setActionError(null);
+    const res = await fetchPeoplePageAction(peoplePage + 1);
+    setLoadingPeople(false);
+    if (!res.success) {
+      setActionError(res.error);
+      return;
+    }
+    setPeopleList((prev) => {
+      const seen = new Set(prev.map((p) => p.id));
+      return [...prev, ...res.items.filter((p) => !seen.has(p.id))];
+    });
+    setPeopleCount(res.total);
+    setListHasMore(res.hasMore);
+    setPeoplePage((p) => p + 1);
+  };
+
+  const handleLoadMoreMedia = async () => {
+    if (!detail || loadingMedia || !mediaHasMore) return;
+    setLoadingMedia(true);
+    setActionError(null);
+    const res = await fetchPersonMediaPageAction(detail.id, mediaPage + 1);
+    setLoadingMedia(false);
+    if (!res.success) {
+      setActionError(res.error);
+      return;
+    }
+    setMediaItems((prev) => {
+      const seen = new Set(prev.map((item) => item.id));
+      return [...prev, ...res.items.filter((item) => !seen.has(item.id))];
+    });
+    setMediaHasMore(res.hasMore);
+    setMediaPage((p) => p + 1);
+  };
 
   const handleRecluster = async () => {
     const ok = await confirm({
@@ -392,10 +152,10 @@ export function PeopleView({ people, detail, personNotFound, folders }: PeopleVi
                 Faces grouped automatically across your photo library.
               </p>
             </div>
-            {!personNotFound && people.length > 0 && (
+            {!personNotFound && peopleList.length > 0 && (
               <div className="flex items-center gap-2">
                 <span className="glass-chip rounded-full px-3 py-1.5 text-[11px] font-medium tabular-nums text-muted-text">
-                  {people.length} {people.length === 1 ? "person" : "people"}
+                  {peopleCount} {peopleCount === 1 ? "person" : "people"}
                 </span>
                 <button
                   type="button"
@@ -437,31 +197,52 @@ export function PeopleView({ people, detail, personNotFound, folders }: PeopleVi
                 </Link>
               </div>
             </div>
-          ) : people.length === 0 ? (
+          ) : peopleList.length === 0 ? (
             <PeopleEmptyState />
           ) : (
-            <div className="grid grid-cols-2 gap-4 px-4 pb-24 sm:grid-cols-3 lg:grid-cols-5 md:px-10 md:pb-32">
-              {people.map((person, idx) => (
-                <Link
-                  key={person.id}
-                  href={`/dashboard/people?person=${encodeURIComponent(person.id)}`}
-                  className="glass-chip group cursor-pointer rounded-[1.75rem] p-3 text-left transition-colors hover:bg-main-text/[0.04]"
-                >
-                  <PersonAvatar
-                    person={person}
-                    className="aspect-square w-full"
-                    sizes="(max-width: 640px) 45vw, (max-width: 1024px) 28vw, 16vw"
-                    priority={idx < 5}
-                  />
-                  <div className="mt-3 space-y-0.5 px-1.5 pb-1">
-                    <p className="truncate text-[13px] font-medium text-main-text">{personLabel(person)}</p>
-                    <p className="text-[11px] text-muted-text/70 tabular-nums">
-                      {person.photoCount} {person.photoCount === 1 ? "photo" : "photos"} &middot;{" "}
-                      {person.faceCount} {person.faceCount === 1 ? "face" : "faces"}
-                    </p>
-                  </div>
-                </Link>
-              ))}
+            <div className="px-4 pb-24 md:px-10 md:pb-32">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                {peopleList.map((person, idx) => (
+                  <Link
+                    key={person.id}
+                    href={`/dashboard/people?person=${encodeURIComponent(person.id)}`}
+                    className="glass-chip group cursor-pointer rounded-[1.75rem] p-3 text-left transition-colors hover:bg-main-text/[0.04]"
+                  >
+                    <PersonAvatar
+                      person={person}
+                      className="aspect-square w-full"
+                      sizes="(max-width: 640px) 45vw, (max-width: 1024px) 28vw, 16vw"
+                      priority={idx < 5}
+                    />
+                    <div className="mt-3 space-y-0.5 px-1.5 pb-1">
+                      <p className="truncate text-[13px] font-medium text-main-text">{personLabel(person)}</p>
+                      <p className="text-[11px] text-muted-text/70 tabular-nums">
+                        {person.photoCount} {person.photoCount === 1 ? "photo" : "photos"} &middot;{" "}
+                        {person.faceCount} {person.faceCount === 1 ? "face" : "faces"}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+              {listHasMore && (
+                <div className="mt-8 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={handleLoadMorePeople}
+                    disabled={loadingPeople}
+                    className="glass-chip inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-4 text-[12px] font-medium text-main-text hover:bg-main-text/5 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {loadingPeople ? (
+                      <>
+                        <Spinner size={13} className="animate-spin" />
+                        Loading...
+                      </>
+                    ) : (
+                      `Load more people (${peopleCount - peopleList.length})`
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -471,8 +252,8 @@ export function PeopleView({ people, detail, personNotFound, folders }: PeopleVi
   }
 
   const current = detail;
-  const items = current.items;
-  const candidates = people.filter((p) => p.id !== current.id);
+  const items = mediaItems;
+  const candidates = peopleList.filter((p) => p.id !== current.id);
   const label = displayName.trim() || "Unnamed person";
 
   const handleSplit = async (item: MediaItem) => {
@@ -515,6 +296,18 @@ export function PeopleView({ people, detail, personNotFound, folders }: PeopleVi
       router.refresh();
       return;
     }
+    router.refresh();
+  };
+
+  const handleMoved = (targetId: string, sourceDeleted: boolean) => {
+    setMoveItem(null);
+    setActionError(null);
+    if (sourceDeleted) {
+      router.push("/dashboard/people");
+      router.refresh();
+      return;
+    }
+    router.push(`/dashboard/people?person=${encodeURIComponent(targetId)}`);
     router.refresh();
   };
 
@@ -578,7 +371,7 @@ export function PeopleView({ people, detail, personNotFound, folders }: PeopleVi
             <button
               type="button"
               onClick={() => setMergeOpen(true)}
-              disabled={people.length < 2}
+              disabled={peopleCount < 2}
               className="glass-chip inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-4 text-[12px] font-medium text-main-text hover:bg-main-text/5 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <UsersThree size={13} weight="light" />
@@ -626,7 +419,7 @@ export function PeopleView({ people, detail, personNotFound, folders }: PeopleVi
                   >
                     <div className="relative aspect-[4/5] overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg/70">
                       <Image
-                        src={`/api/v1/media/files/${item.filePath}?thumb=1`}
+                        src={thumbUrl(item.filePath)}
                         alt={item.title}
                         fill
                         sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
@@ -640,6 +433,16 @@ export function PeopleView({ people, detail, personNotFound, folders }: PeopleVi
                     </div>
                   </button>
                   <div className="absolute right-3 top-3 flex gap-1 opacity-100 transition-opacity focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100">
+                    <button
+                      type="button"
+                      aria-label={`Move ${item.title} to another person`}
+                      title="Move this photo to another person"
+                      disabled={peopleCount < 2}
+                      onClick={() => setMoveItem(item)}
+                      className="glass-chip flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-main-text hover:bg-main-text/10 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <UserSwitch size={13} weight="light" />
+                    </button>
                     <button
                       type="button"
                       aria-label={`Split ${item.title} from ${label}`}
@@ -662,6 +465,25 @@ export function PeopleView({ people, detail, personNotFound, folders }: PeopleVi
                 </div>
               ))}
             </div>
+            {mediaHasMore && (
+              <div className="mt-8 flex justify-center">
+                <button
+                  type="button"
+                  onClick={handleLoadMoreMedia}
+                  disabled={loadingMedia}
+                  className="glass-chip inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-4 text-[12px] font-medium text-main-text hover:bg-main-text/5 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {loadingMedia ? (
+                    <>
+                      <Spinner size={13} className="animate-spin" />
+                      Loading...
+                    </>
+                  ) : (
+                    `Load more photos (${current.total - items.length})`
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -696,6 +518,19 @@ export function PeopleView({ people, detail, personNotFound, folders }: PeopleVi
             router.push(`/dashboard/people?person=${encodeURIComponent(targetId)}`);
             router.refresh();
           }}
+        />
+      )}
+      {moveItem && (
+        <PersonMoveModal
+          person={{ ...current, name: displayName }}
+          item={moveItem}
+          candidates={candidates}
+          totalPeople={peopleCount}
+          hasMore={listHasMore}
+          loadingMore={loadingPeople}
+          onLoadMore={handleLoadMorePeople}
+          onClose={() => setMoveItem(null)}
+          onMoved={handleMoved}
         />
       )}
       {ConfirmDialog}

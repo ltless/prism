@@ -79,6 +79,23 @@ type SearchParams struct {
 	// NameOnly restricts the text match to the file title. Off by default,
 	// so a query also hits AI tags inside metadata.
 	NameOnly bool
+	// Sort orders keyword results (newest/oldest/title/largest/smallest).
+	Sort string
+	// DateField selects which timestamp the date range filters on:
+	// "" / "captured" uses captured_at falling back to created_at; "uploaded"
+	// uses created_at only.
+	DateField string
+}
+
+// searchDateCol returns the ms-normalized timestamp expression for the date
+// range filters. Upload and raw inserts disagree on seconds vs millis, so both
+// columns are normalized before comparing against ms bounds.
+func searchDateCol(field string) string {
+	const createdMs = "(CASE WHEN created_at < 100000000000 THEN created_at * 1000 ELSE created_at END)"
+	if field == "uploaded" {
+		return createdMs
+	}
+	return "COALESCE(captured_at, " + createdMs + ")"
 }
 
 // buildSearchWhere assembles Search's filter set (F13 extraction): tenant
@@ -135,8 +152,8 @@ func buildSearchWhere(userID string, params SearchParams) listFilters {
 		argIdx++
 	}
 
-	// Date range on COALESCE(captured_at, created_at) — both epoch millis.
-	const dateCol = "COALESCE(captured_at, created_at)"
+	// Date range on the chosen timestamp, normalized to epoch millis.
+	dateCol := searchDateCol(params.DateField)
 	if params.DateFrom != nil {
 		f.where = append(f.where, fmt.Sprintf("%s >= $%d", dateCol, argIdx))
 		f.args = append(f.args, *params.DateFrom)
@@ -154,7 +171,7 @@ func buildSearchWhere(userID string, params SearchParams) listFilters {
 // dedup stays consistent across queries; its placeholders start after the
 // main-query args and reuse $1 (user_id) from buildSearchWhere.
 func appendSearchDedup(f *listFilters, params SearchParams) {
-	const dateCol = "COALESCE(captured_at, created_at)"
+	dateCol := searchDateCol(params.DateField)
 	// user_id is already $1 in the main filters (buildSearchWhere) and shares
 	// that bind arg; structural filters below start after the main args so no
 	// post-hoc placeholder rewriting is needed.
@@ -217,8 +234,8 @@ func (s *Service) Search(ctx context.Context, userID string, params SearchParams
 	}
 
 	query := fmt.Sprintf(`SELECT %s
-		FROM media WHERE %s ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d`,
-		mediaSelectCols, whereClause, params.Limit, (params.Page-1)*params.Limit)
+		FROM media WHERE %s ORDER BY %s LIMIT %d OFFSET %d`,
+		mediaSelectCols, whereClause, listOrderBy(params.Sort), params.Limit, (params.Page-1)*params.Limit)
 
 	items, err := scanMediaRows(ctx, tdb, userID, query, f.args)
 	if err != nil {
@@ -319,13 +336,8 @@ func fetchMediaByIDsOrdered(ctx context.Context, tdb *db.TenantDB, userID string
 	if len(ids) == 0 {
 		return []MediaItem{}, nil
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]interface{}, 0, len(ids)+1)
-	args = append(args, userID)
-	for i, id := range ids {
-		placeholders[i] = fmt.Sprintf("$%d", i+2)
-		args = append(args, id)
-	}
+	placeholders, idArgs := idPlaceholders(ids, 2)
+	args := append([]interface{}{userID}, idArgs...)
 	q := fmt.Sprintf(`SELECT %s FROM media WHERE user_id = $1 AND id IN (%s)`,
 		mediaSelectCols, strings.Join(placeholders, ","))
 	items, err := scanMediaRows(ctx, tdb, userID, q, args)

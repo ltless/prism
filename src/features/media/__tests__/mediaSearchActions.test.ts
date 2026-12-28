@@ -14,7 +14,7 @@ describe("fetchLibraryPageAction", () => {
   it("requests the dashboard endpoint with page and limit 200", async () => {
     mockedGoFetch.mockResolvedValueOnce({ items: [], total: 0 });
     const result = await fetchLibraryPageAction(null, false, null, 2);
-    expect(result).toEqual({ success: true, items: [], total: 0 });
+    expect(result).toEqual({ success: true, items: [], total: 0, nextCursor: "" });
     expect(mockedGoFetch).toHaveBeenCalledWith("/api/v1/media/dashboard?page=2&limit=200",);
   });
 
@@ -66,6 +66,14 @@ describe("fetchLibraryPageAction", () => {
     const result = await fetchLibraryPageAction(null, false, null, 1);
     expect(result.success).toBe(false);
   });
+
+  it("sends cursor and returns nextCursor for keyset paging", async () => {
+    mockedGoFetch.mockResolvedValueOnce({ items: [], total: 10, nextCursor: "abc" });
+    const result = await fetchLibraryPageAction(null, false, null, 2, { cursor: "prev" });
+    expect(result).toEqual({ success: true, items: [], total: 10, nextCursor: "abc" });
+    const url = mockedGoFetch.mock.calls[0][0] as string;
+    expect(url).toContain("cursor=prev");
+  });
 });
 
 describe("fetchTimelineBucketsAction", () => {
@@ -116,5 +124,15 @@ describe("searchMediaAction", () => {
     mockedGoFetch.mockResolvedValueOnce({ items: [], total: 0 });
     await searchMediaAction("cat", null, { mode: "name" });
     expect(mockedGoFetch).toHaveBeenCalledWith("/api/v1/media/search?q=cat&mode=name",);
+  });
+
+  it("sends date_field=uploaded only when requested", async () => {
+    mockedGoFetch.mockResolvedValueOnce({ items: [], total: 0 });
+    await searchMediaAction("cat", null, { dateField: "uploaded" });
+    expect(mockedGoFetch).toHaveBeenCalledWith("/api/v1/media/search?q=cat&date_field=uploaded");
+
+    mockedGoFetch.mockResolvedValueOnce({ items: [], total: 0 });
+    await searchMediaAction("cat", null, { dateField: "captured" });
+    expect(mockedGoFetch).toHaveBeenCalledWith("/api/v1/media/search?q=cat");
   });
 });

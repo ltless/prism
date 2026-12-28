@@ -294,6 +294,33 @@ func TestHandler_Login_NoBody(t *testing.T) {
 	}
 }
 
+func TestHandler_RegistrationConfig(t *testing.T) {
+	db := setupTestDB(t)
+	jwt := NewJWTManager("test-secret")
+	for _, requireInvite := range []bool{true, false} {
+		svc := NewService(db, jwt, "", requireInvite)
+		handler := NewHandler(svc, vault.NewManager("test-secret"), audit.NewRecorder(nil))
+		e := echo.New()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/registration-config", nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+
+		if err := handler.RegistrationConfig(c); err != nil {
+			t.Fatalf("RegistrationConfig returned error: %v", err)
+		}
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", rec.Code)
+		}
+		var resp map[string]bool
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if resp["require_invite"] != requireInvite {
+			t.Fatalf("require_invite = %v, want %v", resp["require_invite"], requireInvite)
+		}
+	}
+}
+
 func TestHandler_Register_WeakPassword(t *testing.T) {
 	e, h := setupAuthHandler(t)
 	body := mustJSON(RegisterRequest{Username: "newuser", Password: "abc"})

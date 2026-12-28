@@ -1,7 +1,7 @@
 "use client";
 
 import { m, AnimatePresence, MotionConfig } from "motion/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MediaItem, Folder } from "../types";
 import { useRouter } from "next/navigation";
 import { ImageEditor } from "./lightbox/ImageEditor";
@@ -9,10 +9,12 @@ import { useTranscodePolling } from "../hooks/useTranscodePolling";
 import { useSlideshow } from "../hooks/useSlideshow";
 import { useLightboxState } from "../hooks/useLightboxState";
 import { useScrollLock } from "@/shared/hooks/useScrollLock";
+import { useFocusTrap } from "@/shared/hooks/useFocusTrap";
 import { cn } from "@/core/utils/cn";
 import { LightboxInfoPanel } from "./lightbox/LightboxInfoPanel";
 import { LightboxControls } from "./lightbox/LightboxControls";
 import { LightboxMediaArea } from "./lightbox/LightboxMediaArea";
+import { fileUrl } from "../utils/mediaUrls";
 
 interface LightboxProps {
   item: MediaItem;
@@ -43,7 +45,7 @@ export function Lightbox({ item, onClose, onNext, onPrev, currentIndex, totalIte
     setImgLoaded(false);
   }
 
-  const mediaUrl = `/api/v1/media/files/${item.filePath}`;
+  const mediaUrl = fileUrl(item.filePath);
   const isVideo = item.mimeType?.startsWith("video/");
   const router = useRouter();
 
@@ -57,8 +59,10 @@ export function Lightbox({ item, onClose, onNext, onPrev, currentIndex, totalIte
       onPrev,
     });
 
-  useTranscodePolling(item.id, transcodeStatus, !!isVideo, setTranscodeStatus);
+  useTranscodePolling(item.id, transcodeStatus, setTranscodeStatus);
   useScrollLock(true);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, !isEditing);
 
   const hasCounter = currentIndex !== undefined && totalItems !== undefined;
 
@@ -71,6 +75,7 @@ export function Lightbox({ item, onClose, onNext, onPrev, currentIndex, totalIte
   return (
     <MotionConfig reducedMotion="user">
     <m.div
+      ref={dialogRef}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -107,7 +112,8 @@ export function Lightbox({ item, onClose, onNext, onPrev, currentIndex, totalIte
               tabIndex={0}
               aria-label="Image viewer"
               className={cn(
-                "no-press-scale flex-1 relative z-[1] flex items-center justify-center px-3 pt-20 pb-16 md:pt-24 md:pb-20 min-w-0",
+                "no-press-scale flex-1 relative z-[1] flex items-center justify-center min-w-0 touch-pan-y",
+                "md:px-8 md:pt-24 md:pb-20",
                 "transition-[padding] duration-[550ms] ease-[cubic-bezier(0.32,0.72,0,1)]",
                 isInfoOpen ? "md:pl-8 md:pr-[380px]" : "md:px-8",
               )}

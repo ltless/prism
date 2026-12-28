@@ -7,6 +7,7 @@ import { cn } from "@/core/utils/cn";
 import { formatBytes } from "@/core/utils/format";
 import type { MediaItem } from "../../types";
 import type { DuplicateScore } from "../../utils/duplicateScoring";
+import { thumbUrl } from "../../utils/mediaUrls";
 
 interface CompareBottomBarProps {
   item: MediaItem;
@@ -149,7 +150,7 @@ export function CompareBottomBar({ item, score, isBest, showInfo, items, scores,
               )}
             >
               <Image
-                src={`/api/v1/media/files/${thumb.filePath}?thumb=1`}
+                src={thumbUrl(thumb.filePath)}
                 alt={thumb.title}
                 width={56}
                 height={56}

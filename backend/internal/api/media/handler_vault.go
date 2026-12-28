@@ -1,8 +1,8 @@
 package media
 
 import (
-	"github.com/labstack/echo/v4"
 	"github.com/ltless/prism/internal/auth"
+	"github.com/labstack/echo/v4"
 	"log"
 	"net/http"
 	"strconv"
@@ -52,7 +52,7 @@ func (h *Handler) checkVaultPin(c echo.Context, claims *auth.Claims, pin string)
 	allowed, err := h.svc.VaultUnlockAllowed(c.Request().Context(), claims.UserID, pin)
 	if err != nil {
 		log.Printf("VaultUnlockAllowed error: %v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, "internal error")
+		return internalError("checkVaultPin", err)
 	}
 	if !allowed {
 		return echo.NewHTTPError(http.StatusForbidden, "invalid vault pin")

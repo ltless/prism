@@ -78,7 +78,7 @@ export function useClearSearch() {
   const searchParams = useSearchParams();
   return () => {
     const p = new URLSearchParams(searchParams.toString());
-    p.delete("q"); p.delete("type"); p.delete("from"); p.delete("to"); p.delete("mode");
+    p.delete("q"); p.delete("type"); p.delete("from"); p.delete("to"); p.delete("mode"); p.delete("date_field");
     router.push(`${window.location.pathname}?${p}`);
   };
 }

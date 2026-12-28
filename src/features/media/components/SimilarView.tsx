@@ -8,6 +8,7 @@ import { ArrowLeft, Folder as FolderIcon, Image as ImageIcon, Sparkle } from "@p
 import { Lightbox } from "./Lightbox";
 import type { Folder, MediaItem } from "../types";
 import { MEDIA_GRID_CLASS } from "./library/mediaGridLayout";
+import { thumbUrl } from "../utils/mediaUrls";
 
 interface SimilarViewProps {
   source: MediaItem | null;
@@ -80,7 +81,7 @@ export function SimilarView({ source, items, folders, notFound }: SimilarViewPro
         <section className="glass mx-4 mb-8 flex flex-col gap-4 rounded-[1.75rem] p-3 md:mx-10 md:flex-row md:items-center md:gap-6 md:p-4">
           <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-[1.25rem] bg-surface-bg md:h-28 md:w-40">
             <Image
-              src={`/api/v1/media/files/${source.filePath}?thumb=1`}
+              src={thumbUrl(source.filePath)}
               alt={source.title}
               fill
               sizes="(max-width: 768px) 100vw, 160px"
@@ -139,7 +140,7 @@ export function SimilarView({ source, items, folders, notFound }: SimilarViewPro
                   >
                     <div className="relative aspect-[4/5] overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-surface-bg/70">
                       <Image
-                        src={`/api/v1/media/files/${item.filePath}?thumb=1`}
+                        src={thumbUrl(item.filePath)}
                         alt={item.title}
                         fill
                         sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"

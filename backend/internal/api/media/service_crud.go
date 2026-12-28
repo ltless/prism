@@ -3,26 +3,25 @@ package media
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
-	"github.com/google/uuid"
 	"strings"
 	"time"
 )
 
-// ErrQuotaExceeded is returned by CreateWithinQuota when an upload would push
-// the user's total usage past their configured storage_limit.
-var ErrQuotaExceeded = errors.New("storage quota exceeded")
-
 func (s *Service) List(ctx context.Context, userID string, folderID *string, favorites, trash, vault, dedup bool, search string, page, limit int) (*ListResponse, error) {
+	return s.ListWithSort(ctx, userID, folderID, favorites, trash, vault, dedup, search, page, limit, "", "")
+}
+
+// ListWithSort is List with an explicit sort order (newest, oldest, title,
+// largest, smallest, while "timeline" aliases capture-date ordering here).
+// cursor, when non-empty and valid for sort, switches pagination to keyset
+// mode and ignores page.
+func (s *Service) ListWithSort(ctx context.Context, userID string, folderID *string, favorites, trash, vault, dedup bool, search string, page, limit int, sort, cursor string) (*ListResponse, error) {
 	tdb, err := s.pool.Get(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("get tenant db: %w", err)
 	}
 	defer tdb.Close()
-
-	f := buildListWhere(userID, folderID, favorites, trash, vault, search)
-	whereClause := strings.Join(f.where, " AND ")
 
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -30,29 +29,58 @@ func (s *Service) List(ctx context.Context, userID string, folderID *string, fav
 	if page < 1 {
 		page = 1
 	}
-	offset := (page - 1) * limit
 
-	// ponytail: still OFFSET-based; all current callers use page 1 so deep-page
-	// cost is moot. Switch to keyset (created_at < $last) when a UI pages deeply.
+	f := buildListWhere(userID, folderID, favorites, trash, vault, search)
+	baseWhere := strings.Join(f.where, " AND ")
+	baseArgs := f.args
+
+	var cur *keysetCursor
+	f.where, f.args, cur = applyCursorWhere(f.where, f.args, sort, cursor)
+	whereClause := strings.Join(f.where, " AND ")
+
+	offset := (page - 1) * limit
+	if cur != nil {
+		offset = 0
+		// Keyset pages need the overall total, not the remaining-row count
+		// from the window function, so COUNT runs against the base filter.
+		var total int
+		countFrom := "media WHERE " + baseWhere
+		if dedup {
+			countFrom = fmt.Sprintf(`media WHERE id IN (SELECT MIN(id) FROM media WHERE %s GROUP BY hash)`, baseWhere)
+		}
+		if err := tdb.QueryRow(ctx, fmt.Sprintf("SELECT COUNT(*) FROM %s", countFrom), baseArgs...).Scan(&total); err != nil {
+			return nil, fmt.Errorf("count media: %w", err)
+		}
+		from := "media WHERE " + whereClause
+		if dedup {
+			from = fmt.Sprintf(`media WHERE id IN (SELECT MIN(id) FROM media WHERE %s GROUP BY hash)`, whereClause)
+		}
+		query := fmt.Sprintf(`SELECT %s FROM %s ORDER BY %s LIMIT %d`,
+			mediaSelectCols, from, listOrderBy(sort), limit)
+		items, err := scanMediaRows(ctx, tdb, userID, query, f.args)
+		if err != nil {
+			return nil, err
+		}
+		return &ListResponse{Items: items, Total: total, NextCursor: nextCursor(sort, items, offset, total)}, nil
+	}
+
 	// Total is computed in the same query via a window function — one round
 	// trip and one scan instead of a separate COUNT(*) query per request.
+	// Clients that need deep pagination should follow nextCursor (keyset);
+	// page remains for page-1 callers and backward compatibility.
 	const totalCol = "__total"
 
-	var total int
-	var items []MediaItem
+	from := "media WHERE " + whereClause
 	if dedup {
-		query := fmt.Sprintf(`SELECT %s, COUNT(*) OVER() AS %s FROM media WHERE id IN (
-			SELECT MIN(id) FROM media WHERE %s GROUP BY hash
-		) ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d`, mediaSelectCols, totalCol, whereClause, limit, offset)
-		items, total, err = scanMediaPageWithTotal(ctx, tdb, userID, query, totalCol, f.args)
-	} else {
-		query := fmt.Sprintf(`SELECT %s, COUNT(*) OVER() AS %s FROM media WHERE %s ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d`, mediaSelectCols, totalCol, whereClause, limit, offset)
-		items, total, err = scanMediaPageWithTotal(ctx, tdb, userID, query, totalCol, f.args)
+		from = fmt.Sprintf(`media WHERE id IN (SELECT MIN(id) FROM media WHERE %s GROUP BY hash)`, whereClause)
 	}
+	query := fmt.Sprintf(`SELECT %s, COUNT(*) OVER() AS %s FROM %s ORDER BY %s LIMIT %d OFFSET %d`,
+		mediaSelectCols, totalCol, from, listOrderBy(sort), limit, offset)
+	items, total, err := scanMediaPageWithTotal(ctx, tdb, userID, query, totalCol, f.args)
 	if err != nil {
 		return nil, err
 	}
-	return &ListResponse{Items: items, Total: total}, nil
+	return &ListResponse{Items: items, Total: total, NextCursor: nextCursor(sort, items, offset, total)}, nil
 }
 
 func (s *Service) Get(ctx context.Context, userID, id string) (*MediaItem, error) {
@@ -62,9 +90,7 @@ func (s *Service) Get(ctx context.Context, userID, id string) (*MediaItem, error
 	}
 	defer tdb.Close()
 
-	row := tdb.QueryRow(ctx, `SELECT id, title, file_path, mime_type, size, width, height, hash,
-		folder_id, is_favorite, is_trash, is_vault, captured_at, updated_at, created_at,
-		metadata, duration, transcode_status
+	row := tdb.QueryRow(ctx, `SELECT `+mediaSelectCols+`
 		FROM media WHERE user_id = $1 AND id = $2`, userID, id)
 
 	item, err := scanMediaItemRow(row)
@@ -97,140 +123,6 @@ func sanitizeTitle(s string) string {
 		b.WriteRune(r)
 	}
 	return strings.TrimSpace(b.String())
-}
-
-// mediaExecer is the shared Exec surface of *db.TenantDB and *sql.Tx, so the
-// media insert can run either directly or inside the quota transaction.
-// (Both embed the database/sql ExecContext.)
-type mediaExecer interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}
-
-// insertMedia inserts one media row, returning false when the hash conflict
-// short-circuit (ON CONFLICT DO NOTHING) fired.
-func insertMedia(ctx context.Context, e mediaExecer, id, userID, title, filePath, mimeType string, size int64, width, height *int, hash string, folderID *string, capturedAt *int64, metadata *string, duration *int, transcodeStatus *string, now int64) (bool, error) {
-	res, err := e.ExecContext(ctx,
-		`INSERT INTO media (id, user_id, title, file_path, mime_type, size, width, height, hash, folder_id, captured_at, metadata, duration, transcode_status, created_at, updated_at)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-		ON CONFLICT DO NOTHING`,
-		id, userID, title, filePath, mimeType, size, width, height, hash, folderID, capturedAt, metadata, duration, transcodeStatus, now, now,
-	)
-	if err != nil {
-		return false, fmt.Errorf("insert media: %w", err)
-	}
-	rowsAffected, _ := res.RowsAffected()
-	return rowsAffected > 0, nil
-}
-
-func (s *Service) Create(ctx context.Context, userID, folderID, filePath, title, mimeType, hash string, size int64, width, height *int, capturedAt *int64, metadata *string, duration *int, transcodeStatus *string) (*MediaItem, bool, error) {
-	tdb, err := s.pool.Get(ctx, userID)
-	if err != nil {
-		return nil, false, fmt.Errorf("get tenant db: %w", err)
-	}
-	defer tdb.Close()
-
-	id := uuid.New().String()
-	now := time.Now().Unix()
-	title = sanitizeTitle(title)
-
-	var fID *string
-	if folderID != "" {
-		fID = &folderID
-	}
-
-	inserted, err := insertMedia(ctx, tdb, id, userID, title, filePath, mimeType, size, width, height, hash, fID, capturedAt, metadata, duration, transcodeStatus, now)
-	if err != nil {
-		return nil, false, err
-	}
-	if !inserted {
-		return nil, true, nil
-	}
-
-	return &MediaItem{
-		ID:              id,
-		Title:           title,
-		FilePath:        filePath,
-		MimeType:        mimeType,
-		Size:            size,
-		Hash:            hash,
-		FolderID:        fID,
-		Duration:        duration,
-		TranscodeStatus: transcodeStatus,
-	}, false, nil
-}
-
-// CreateWithinQuota atomically checks the user's storage quota and inserts the
-// media row in a single transaction. Concurrent uploads for the same user are
-// serialized by a transaction-scoped advisory lock, so N parallel requests
-// cannot all read the same "used" value and collectively blow past the limit.
-// Returns ErrQuotaExceeded when the insert would exceed the limit, and
-// (nil, true, nil) on hash conflict — same contract as Create.
-func (s *Service) CreateWithinQuota(ctx context.Context, userID, folderID, filePath, title, mimeType, hash string, size int64, width, height *int, capturedAt *int64, metadata *string, duration *int, transcodeStatus *string) (*MediaItem, bool, error) {
-	tdb, err := s.pool.Get(ctx, userID)
-	if err != nil {
-		return nil, false, fmt.Errorf("get tenant db: %w", err)
-	}
-	defer tdb.Close()
-
-	tx, err := tdb.Begin(ctx)
-	if err != nil {
-		return nil, false, fmt.Errorf("begin media txn: %w", err)
-	}
-	defer tx.Rollback()
-
-	// Serialize check+insert per user. hashtext keeps the lock key bounded.
-	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", userID); err != nil {
-		return nil, false, fmt.Errorf("quota lock: %w", err)
-	}
-
-	if size > 0 {
-		var limit sql.NullInt64
-		if err := tx.QueryRow("SELECT storage_limit FROM users WHERE id = $1", userID).Scan(&limit); err != nil {
-			return nil, false, fmt.Errorf("query storage limit: %w", err)
-		}
-		if limit.Valid && limit.Int64 >= 0 {
-			var used int64
-			if err := tx.QueryRow("SELECT COALESCE(SUM(size), 0) FROM media WHERE user_id = $1", userID).Scan(&used); err != nil {
-				return nil, false, fmt.Errorf("query storage usage: %w", err)
-			}
-			if used+size > limit.Int64 {
-				return nil, false, ErrQuotaExceeded
-			}
-		}
-	}
-
-	id := uuid.New().String()
-	now := time.Now().Unix()
-	title = sanitizeTitle(title)
-
-	var fID *string
-	if folderID != "" {
-		fID = &folderID
-	}
-
-	inserted, err := insertMedia(ctx, tx, id, userID, title, filePath, mimeType, size, width, height, hash, fID, capturedAt, metadata, duration, transcodeStatus, now)
-	if err != nil {
-		return nil, false, err
-	}
-	if !inserted {
-		return nil, true, nil
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, false, fmt.Errorf("commit media insert: %w", err)
-	}
-
-	return &MediaItem{
-		ID:              id,
-		Title:           title,
-		FilePath:        filePath,
-		MimeType:        mimeType,
-		Size:            size,
-		Hash:            hash,
-		FolderID:        fID,
-		Duration:        duration,
-		TranscodeStatus: transcodeStatus,
-	}, false, nil
 }
 
 var allowedUpdateColumns = map[string]bool{
@@ -283,24 +175,32 @@ func buildUpdateSet(updates map[string]interface{}) (clauses []string, args []in
 	return clauses, args, matched
 }
 
+// applyMediaUpdate runs the allowlisted UPDATE for one media row and
+// invalidates the vault cache when visibility changed.
+func (s *Service) applyMediaUpdate(ctx context.Context, tdb mediaExecer, userID, id string, updates map[string]interface{}, allowEmpty bool) error {
+	setClauses, args, matched := buildUpdateSet(updates)
+	if allowEmpty && matched == 0 {
+		return nil
+	}
+	query := fmt.Sprintf("UPDATE media SET %s WHERE user_id = $%d AND id = $%d",
+		strings.Join(setClauses, ", "), len(args)+1, len(args)+2)
+	args = append(args, userID, id)
+	if _, err := tdb.ExecContext(ctx, query, args...); err != nil {
+		return err
+	}
+	if _, vaultChanged := updates["is_vault"]; vaultChanged {
+		s.invalidateVaultCache(userID)
+	}
+	return nil
+}
+
 func (s *Service) Update(ctx context.Context, userID, id string, updates map[string]interface{}) error {
 	tdb, err := s.pool.Get(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("get tenant db: %w", err)
 	}
 	defer tdb.Close()
-
-	setClauses, args, _ := buildUpdateSet(updates)
-	query := fmt.Sprintf("UPDATE media SET %s WHERE user_id = $%d AND id = $%d",
-		strings.Join(setClauses, ", "), len(args)+1, len(args)+2)
-	args = append(args, userID, id)
-	_, err = tdb.Exec(ctx, query, args...)
-	if err == nil {
-		if _, vaultChanged := updates["is_vault"]; vaultChanged {
-			s.invalidateVaultCache(userID)
-		}
-	}
-	return err
+	return s.applyMediaUpdate(ctx, tdb, userID, id, updates, false)
 }
 
 func (s *Service) Delete(ctx context.Context, userID, id string) (*MediaItem, error) {
@@ -353,7 +253,6 @@ func (s *Service) UpdateByHash(ctx context.Context, userID, hash string, updates
 	}
 	defer tdb.Close()
 
-	// First look up the media ID by hash
 	var id string
 	err = tdb.QueryRow(ctx, "SELECT id FROM media WHERE user_id = $1 AND hash = $2", userID, hash).Scan(&id)
 	if err == sql.ErrNoRows {
@@ -362,20 +261,5 @@ func (s *Service) UpdateByHash(ctx context.Context, userID, hash string, updates
 	if err != nil {
 		return fmt.Errorf("lookup hash: %w", err)
 	}
-
-	// Now update by ID using the existing update logic
-	setClauses, args, matched := buildUpdateSet(updates)
-	if matched == 0 {
-		return nil
-	}
-	query := fmt.Sprintf("UPDATE media SET %s WHERE user_id = $%d AND id = $%d",
-		strings.Join(setClauses, ", "), len(args)+1, len(args)+2)
-	args = append(args, userID, id)
-	_, err = tdb.Exec(ctx, query, args...)
-	if err == nil {
-		if _, vaultChanged := updates["is_vault"]; vaultChanged {
-			s.invalidateVaultCache(userID)
-		}
-	}
-	return err
+	return s.applyMediaUpdate(ctx, tdb, userID, id, updates, true)
 }

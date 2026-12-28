@@ -585,6 +585,63 @@ func TestService_Search_NameOnlySkipsMetadata(t *testing.T) {
 	}
 }
 
+func TestService_Search_DateFieldCapturedVsUploaded(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+
+	// captured 2020-07-01, uploaded now
+	oldCapture := int64(1593561600000)
+	svc.Create(ctx, "test-user", "", "old-capture.jpg", "Photo", "image/jpeg", "dc1", 100, nil, nil, &oldCapture, nil, nil, nil)
+	// captured 2025-01-01, uploaded now
+	newCapture := int64(1735689600000)
+	svc.Create(ctx, "test-user", "", "new-capture.jpg", "Photo", "image/jpeg", "dc2", 100, nil, nil, &newCapture, nil, nil, nil)
+
+	from := int64(1590969600000) // 2020-06-01
+	to := int64(1609459200000)   // 2021-01-01
+
+	captured, err := svc.Search(ctx, "test-user", SearchParams{Query: "Photo", DateFrom: &from, DateTo: &to})
+	if err != nil {
+		t.Fatalf("captured search: %v", err)
+	}
+	if captured.Total != 1 || captured.Items[0].FilePath != "old-capture.jpg" {
+		t.Fatalf("captured range: got total=%d items=%+v", captured.Total, captured.Items)
+	}
+
+	uploaded, err := svc.Search(ctx, "test-user", SearchParams{
+		Query: "Photo", DateFrom: &from, DateTo: &to, DateField: "uploaded",
+	})
+	if err != nil {
+		t.Fatalf("uploaded search: %v", err)
+	}
+	if uploaded.Total != 0 {
+		t.Fatalf("uploaded range should exclude recently uploaded rows, got %d", uploaded.Total)
+	}
+
+	// A row with created_at stored in epoch seconds should match the uploaded
+	// range after normalization.
+	tdb, err := pool.Get(ctx, "test-user")
+	if err != nil {
+		t.Fatalf("get tenant: %v", err)
+	}
+	if _, err := tdb.Exec(ctx,
+		`UPDATE media SET created_at = $1 WHERE user_id = 'test-user' AND file_path = 'old-capture.jpg'`,
+		time.Date(2020, 8, 1, 0, 0, 0, 0, time.UTC).Unix()); err != nil {
+		t.Fatalf("set created_at: %v", err)
+	}
+	tdb.Close()
+
+	uploaded, err = svc.Search(ctx, "test-user", SearchParams{
+		Query: "Photo", DateFrom: &from, DateTo: &to, DateField: "uploaded",
+	})
+	if err != nil {
+		t.Fatalf("uploaded search after update: %v", err)
+	}
+	if uploaded.Total != 1 || uploaded.Items[0].FilePath != "old-capture.jpg" {
+		t.Fatalf("uploaded range: got total=%d items=%+v", uploaded.Total, uploaded.Items)
+	}
+}
+
 // Regression: GetDashboard used to SELECT the whole library with no LIMIT.
 func TestService_GetDashboard_Pagination(t *testing.T) {
 	pool := setupTenantDB(t)
@@ -902,6 +959,29 @@ func TestService_GetDashboard_TotalAndInboxCount(t *testing.T) {
 	}
 	if got := resp.FolderCounts["__inbox__"]; got != 3 {
 		t.Fatalf("expected inbox count 3, got %d", got)
+	}
+}
+
+// List(dedup=true) must dedupe by hash without ambiguous column references
+// in its derived-table join and still page through the deduped set.
+func TestService_List_Dedup(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	for i := 0; i < 3; i++ {
+		hash := fmt.Sprintf("h-%d", i)
+		if i == 2 {
+			hash = "h-0"
+		}
+		if _, _, err := svc.Create(context.Background(), "test-user", "", fmt.Sprintf("l%d.jpg", i), "T", "image/jpeg", hash, 10, nil, nil, nil, nil, nil, nil); err != nil {
+			t.Fatalf("create %d: %v", i, err)
+		}
+	}
+	resp, err := svc.List(context.Background(), "test-user", nil, false, false, false, true, "", 1, 10)
+	if err != nil {
+		t.Fatalf("List dedup: %v", err)
+	}
+	if resp.Total != 2 || len(resp.Items) != 2 {
+		t.Fatalf("expected 2 deduped items, got total=%d items=%d", resp.Total, len(resp.Items))
 	}
 }
 
@@ -1485,5 +1565,107 @@ func TestService_EnqueueAIForwardsAndIgnoresErrors(t *testing.T) {
 	svc.EnqueueAI(context.Background(), "u1", "m2") // must not panic or fail caller
 	if q.calls != 2 || q.media != "m2" {
 		t.Fatalf("unexpected second enqueue: %+v", q)
+	}
+}
+
+func TestService_ListWithSort_KeysetPagination(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+	// Shared created_at to exercise the id tie-breaker, mixed sizes for
+	// largest/smallest and titles for title sort.
+	base := int64(1700000000000)
+	ids := []string{"id-1", "id-2", "id-3", "id-4", "id-5"}
+	for i, id := range ids {
+		item, dup, err := svc.Create(ctx, "test-user", "", fmt.Sprintf("%s.jpg", id), fmt.Sprintf("Title %s", id),
+			"image/jpeg", "kh"+id, int64((i+1)*100), nil, nil, nil, nil, nil, nil)
+		if err != nil || dup {
+			t.Fatalf("create %s: dup=%v err=%v", id, dup, err)
+		}
+		tdb, err := pool.Get(ctx, "test-user")
+		if err != nil {
+			t.Fatalf("tenant: %v", err)
+		}
+		if _, err := tdb.Exec(ctx,
+			`UPDATE media SET created_at = $1, size = $2, title = $3 WHERE user_id = 'test-user' AND id = $4`,
+			base, int64((i+1)*100), fmt.Sprintf("Title %d", (i*7)%5), item.ID); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		tdb.Close()
+	}
+
+	sorts := []string{SortNewest, SortOldest, SortTitle, SortLargest, SortSmallest, SortTimeline}
+	for _, sort := range sorts {
+		t.Run(sort, func(t *testing.T) {
+			seen := map[string]bool{}
+			var order []string
+			cursor := ""
+			for page := 0; page < 10; page++ {
+				resp, err := svc.ListWithSort(ctx, "test-user", nil, false, false, false, false, "", 1, 2, sort, cursor)
+				if err != nil {
+					t.Fatalf("page %d: %v", page, err)
+				}
+				if resp.Total != len(ids) {
+					t.Fatalf("total = %d, want %d", resp.Total, len(ids))
+				}
+				for _, it := range resp.Items {
+					if seen[it.ID] {
+						t.Fatalf("duplicate id %s on page %d", it.ID, page)
+					}
+					seen[it.ID] = true
+					order = append(order, it.ID)
+				}
+				if resp.NextCursor == "" {
+					break
+				}
+				cursor = resp.NextCursor
+			}
+			if len(seen) != len(ids) {
+				t.Fatalf("sort %s returned %d ids (%v), want %d", sort, len(seen), order, len(ids))
+			}
+
+			// Compare keyset order with the offset-based single-page order.
+			full, err := svc.ListWithSort(ctx, "test-user", nil, false, false, false, false, "", 1, 100, sort, "")
+			if err != nil {
+				t.Fatalf("full list: %v", err)
+			}
+			for i, it := range full.Items {
+				if order[i] != it.ID {
+					t.Fatalf("sort %s order[%d] = %s, want %s (got %v)", sort, i, order[i], it.ID, order)
+				}
+			}
+		})
+	}
+}
+
+func TestService_GetDashboard_KeysetPagination(t *testing.T) {
+	pool := setupTenantDB(t)
+	svc := NewService(pool, nil)
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		svc.Create(ctx, "test-user", "", fmt.Sprintf("d%d.jpg", i), fmt.Sprintf("Dash %d", i),
+			"image/jpeg", fmt.Sprintf("dh%d", i), int64(100+i), nil, nil, nil, nil, nil, nil)
+	}
+
+	seen := map[string]bool{}
+	cursor := ""
+	for page := 0; page < 10; page++ {
+		resp, err := svc.GetDashboard(ctx, "test-user", DashboardParams{Limit: 2, Page: 1, Sort: SortNewest, Cursor: cursor})
+		if err != nil {
+			t.Fatalf("dashboard page %d: %v", page, err)
+		}
+		for _, it := range resp.Items {
+			if seen[it.ID] {
+				t.Fatalf("duplicate id %s", it.ID)
+			}
+			seen[it.ID] = true
+		}
+		if resp.NextCursor == "" {
+			break
+		}
+		cursor = resp.NextCursor
+	}
+	if len(seen) != 5 {
+		t.Fatalf("keyset dashboard returned %d items, want 5", len(seen))
 	}
 }

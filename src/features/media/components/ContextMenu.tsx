@@ -29,20 +29,37 @@ export function ContextMenu({ items, children, className }: ContextMenuProps) {
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const [submenuLeft, setSubmenuLeft] = useState(true);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggered = useRef(false);
 
-  const closeMenu = useCallback(() => {
+  const closeMenu = useCallback((restoreFocus = false) => {
     setIsOpen(false);
     setActiveSubMenu(null);
+    if (restoreFocus) triggerRef.current?.focus();
   }, []);
+
+  const openAt = (x: number, y: number) => {
+    window.dispatchEvent(new CustomEvent(CLOSE_ALL_MENUS_EVENT));
+    setPos({ x, y });
+    setIsOpen(true);
+  };
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    window.dispatchEvent(new CustomEvent(CLOSE_ALL_MENUS_EVENT));
-    setPos({ x: e.clientX, y: e.clientY });
-    setIsOpen(true);
+    openAt(e.clientX, e.clientY);
+  };
+
+  // Keyboard path: Shift+F10 or the context-menu key opens the menu anchored
+  // to the trigger's bottom-left corner.
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = triggerRef.current?.getBoundingClientRect();
+      openAt(rect?.left ?? 0, rect?.bottom ?? 0);
+    }
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -51,9 +68,7 @@ export function ContextMenu({ items, children, className }: ContextMenuProps) {
       longPressTriggered.current = true;
       e.preventDefault();
       const touch = e.touches[0];
-      window.dispatchEvent(new CustomEvent(CLOSE_ALL_MENUS_EVENT));
-      setPos({ x: touch.clientX, y: touch.clientY });
-      setIsOpen(true);
+      openAt(touch.clientX, touch.clientY);
     }, 500);
   };
 
@@ -80,15 +95,16 @@ export function ContextMenu({ items, children, className }: ContextMenuProps) {
   useEffect(() => {
     if (isOpen) {
       const wheelOpts: AddEventListenerOptions = { passive: true };
-      window.addEventListener("click", closeMenu);
-      window.addEventListener("wheel", closeMenu, wheelOpts);
-      window.addEventListener("touchmove", closeMenu, wheelOpts);
-      window.addEventListener("contextmenu", closeMenu);
+      const onDismiss = () => closeMenu();
+      window.addEventListener("click", onDismiss);
+      window.addEventListener("wheel", onDismiss, wheelOpts);
+      window.addEventListener("touchmove", onDismiss, wheelOpts);
+      window.addEventListener("contextmenu", onDismiss);
       return () => {
-        window.removeEventListener("click", closeMenu);
-        window.removeEventListener("wheel", closeMenu, wheelOpts);
-        window.removeEventListener("touchmove", closeMenu, wheelOpts);
-        window.removeEventListener("contextmenu", closeMenu);
+        window.removeEventListener("click", onDismiss);
+        window.removeEventListener("wheel", onDismiss, wheelOpts);
+        window.removeEventListener("touchmove", onDismiss, wheelOpts);
+        window.removeEventListener("contextmenu", onDismiss);
       };
     }
     return;
@@ -97,7 +113,10 @@ export function ContextMenu({ items, children, className }: ContextMenuProps) {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeMenu();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        closeMenu(true);
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -129,7 +148,10 @@ export function ContextMenu({ items, children, className }: ContextMenuProps) {
 
   return (
     <div
+      ref={triggerRef}
+      tabIndex={-1}
       onContextMenu={handleContextMenu}
+      onKeyDown={handleKeyDown}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchMove={handleTouchMove}
@@ -159,17 +181,126 @@ interface ContextMenuPortalProps {
   activeSubMenu: number | null;
   setActiveSubMenu: (idx: number | null) => void;
   submenuLeft: boolean;
-  closeMenu: () => void;
+  closeMenu: (restoreFocus?: boolean) => void;
 }
 
 function ContextMenuPortal({ isOpen, menuRef, pos, items, activeSubMenu, setActiveSubMenu, submenuLeft, closeMenu }: ContextMenuPortalProps) {
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const subItemRefs = useRef<Record<number, Array<HTMLButtonElement | null>>>({});
+
+  // Move focus into the menu when it opens so arrow keys / Enter work.
+  useEffect(() => {
+    if (isOpen && menuRef.current && !menuRef.current.contains(document.activeElement)) {
+      itemRefs.current[0]?.focus();
+    }
+  }, [isOpen, menuRef]);
+
   if (typeof document === "undefined") return null;
+
+  const focusItem = (idx: number) => {
+    const next = (idx + items.length) % items.length;
+    itemRefs.current[next]?.focus();
+  };
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent) => {
+    const current = itemRefs.current.findIndex((el) => el === document.activeElement);
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault();
+        focusItem(current === -1 ? 0 : current + 1);
+        break;
+      case "ArrowUp":
+        e.preventDefault();
+        focusItem(current === -1 ? items.length - 1 : current - 1);
+        break;
+      case "Home":
+        e.preventDefault();
+        focusItem(0);
+        break;
+      case "End":
+        e.preventDefault();
+        focusItem(items.length - 1);
+        break;
+      case "ArrowRight":
+        if (current !== -1 && items[current]?.subItems) {
+          e.preventDefault();
+          e.stopPropagation();
+          setActiveSubMenu(current);
+          requestAnimationFrame(() => {
+            const refs = subItemRefs.current[current] ?? [];
+            if (refs.length > 0) refs[0]?.focus();
+          });
+        }
+        break;
+      case "ArrowLeft":
+        if (activeSubMenu !== null) {
+          e.preventDefault();
+          setActiveSubMenu(null);
+          itemRefs.current[activeSubMenu]?.focus();
+        }
+        break;
+      case "Tab":
+        closeMenu(true);
+        break;
+    }
+  };
+
+  const handleSubmenuKeyDown = (e: React.KeyboardEvent, parentIdx: number) => {
+    const subItems = items[parentIdx]?.subItems ?? [];
+    const refs = subItemRefs.current[parentIdx] ?? [];
+    const current = refs.findIndex((el) => el === document.activeElement);
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault();
+        e.stopPropagation();
+        if (subItems.length > 0) {
+          refs[(current === -1 ? 0 : current + 1) % subItems.length]?.focus();
+        }
+        break;
+      case "ArrowUp":
+        e.preventDefault();
+        e.stopPropagation();
+        if (subItems.length > 0) {
+          refs[(current === -1 ? subItems.length - 1 : (current - 1 + subItems.length) % subItems.length)]?.focus();
+        }
+        break;
+      case "Home":
+        e.preventDefault();
+        e.stopPropagation();
+        refs[0]?.focus();
+        break;
+      case "End":
+        e.preventDefault();
+        e.stopPropagation();
+        refs[subItems.length - 1]?.focus();
+        break;
+      case "ArrowLeft":
+      case "Escape":
+        e.preventDefault();
+        e.stopPropagation();
+        setActiveSubMenu(null);
+        itemRefs.current[parentIdx]?.focus();
+        break;
+      case "ArrowRight":
+        e.preventDefault();
+        e.stopPropagation();
+        break;
+      case "Tab":
+        e.stopPropagation();
+        closeMenu(true);
+        break;
+    }
+  };
 
   return createPortal(
     <AnimatePresence>
           {isOpen && (
             <m.div
               ref={menuRef}
+              role="menu"
+              aria-label="Context menu"
+              onKeyDown={handleMenuKeyDown}
+              onContextMenu={(e) => e.preventDefault()}
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
@@ -178,22 +309,29 @@ function ContextMenuPortal({ isOpen, menuRef, pos, items, activeSubMenu, setActi
               className="glass-strong w-56 overflow-visible rounded-[1.5rem] p-1.5"
             >
               {items.map((item, idx) => (
-                <div key={item.label} className="relative">
+                <div key={item.label} role="none" className="relative">
                   <button
+                    ref={(el) => { itemRefs.current[idx] = el; }}
                     type="button"
+                    role="menuitem"
                     aria-haspopup={item.subItems ? "menu" : undefined}
                     aria-expanded={item.subItems ? activeSubMenu === idx : undefined}
                     onMouseEnter={() => item.subItems ? setActiveSubMenu(idx) : setActiveSubMenu(null)}
-                    onFocus={() => item.subItems ? setActiveSubMenu(idx) : setActiveSubMenu(null)}
+                    onFocus={() => setActiveSubMenu(null)}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (!item.subItems) {
-                        item.onClick();
-                        closeMenu();
+                      if (item.subItems) {
+                        setActiveSubMenu(idx);
+                        requestAnimationFrame(() => {
+                          subItemRefs.current[idx]?.[0]?.focus();
+                        });
+                        return;
                       }
+                      item.onClick();
+                      closeMenu(true);
                     }}
                     className={cn(
-                      "flex h-9 w-full items-center justify-between gap-2 rounded-full px-3 text-[12px] font-medium transition-colors duration-150 cursor-pointer group",
+                      "flex h-9 w-full items-center justify-between gap-2 rounded-full px-3 text-[12px] font-medium transition-colors duration-150 cursor-pointer group outline-none focus-visible:ring-2 focus-visible:ring-main-text/50",
                       item.variant === "danger"
                         ? "bg-main-text/[0.05] text-main-text hover:bg-main-text/[0.1]"
                         : item.variant === "success"
@@ -222,6 +360,9 @@ function ContextMenuPortal({ isOpen, menuRef, pos, items, activeSubMenu, setActi
                   <AnimatePresence>
                     {item.subItems && activeSubMenu === idx && (
                       <m.div
+                        role="menu"
+                        aria-label={item.label}
+                        onKeyDown={(e) => handleSubmenuKeyDown(e, idx)}
                         initial={{ opacity: 0, x: submenuLeft ? -4 : 4 }}
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: submenuLeft ? -4 : 4 }}
@@ -232,13 +373,18 @@ function ContextMenuPortal({ isOpen, menuRef, pos, items, activeSubMenu, setActi
                         {item.subItems.map((sub, sIdx) => (
                           <button
                             key={sIdx}
+                            ref={(el) => {
+                              if (!subItemRefs.current[idx]) subItemRefs.current[idx] = [];
+                              subItemRefs.current[idx][sIdx] = el;
+                            }}
                             type="button"
+                            role="menuitem"
                             onClick={(e) => {
                               e.stopPropagation();
                               sub.onClick();
-                              closeMenu();
+                              closeMenu(true);
                             }}
-                            className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-full px-3 text-[12px] font-medium text-muted-text transition-colors duration-150 hover:bg-main-text/[0.06] hover:text-main-text"
+                            className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-full px-3 text-[12px] font-medium text-muted-text transition-colors duration-150 hover:bg-main-text/[0.06] hover:text-main-text outline-none focus-visible:ring-2 focus-visible:ring-main-text/50"
                           >
                             {sub.icon && <sub.icon size={13} weight="light" className="text-muted-text group-hover:text-main-text transition-colors duration-150" />}
                             <span className="truncate">{sub.label}</span>
@@ -251,7 +397,7 @@ function ContextMenuPortal({ isOpen, menuRef, pos, items, activeSubMenu, setActi
                     )}
                   </AnimatePresence>
 
-                  {item.divider && <div className="mx-3 my-1 h-px bg-main-border/50" />}
+                  {item.divider && <div role="separator" className="mx-3 my-1 h-px bg-main-border/50" />}
                 </div>
               ))}
             </m.div>

@@ -12,6 +12,9 @@ type DashboardResponse struct {
 	Total        int              `json:"total"`
 	FolderCounts map[string]int   `json:"folderCounts"`
 	Timeline     []TimelineBucket `json:"timeline,omitempty"`
+	// NextCursor is the keyset position for the following page; empty when
+	// this page reached the end.
+	NextCursor string `json:"nextCursor,omitempty"`
 }
 
 // TimelineBucket is the number of deduped media items landing in one local
@@ -32,8 +35,8 @@ type DashboardParams struct {
 	// AllFolders drops the folder filter so the timeline can span the whole
 	// library instead of just the unfiled inbox.
 	AllFolders bool
-	// Sort switches the item order. "timeline" orders by effective capture
-	// time (captured_at, falling back to created_at) and enables Timeline.
+	// Sort switches the item order: newest, oldest, title, largest, smallest,
+	// or "timeline" (effective capture time; also enables Timeline buckets).
 	Sort string
 	// SummaryOnly skips items and folder counts, returning only Timeline.
 	SummaryOnly bool
@@ -44,6 +47,9 @@ type DashboardParams struct {
 	// vault-unlock token is present; otherwise the dashboard would be a side
 	// channel to enumerate vault media.
 	IncludeVault bool
+	// Cursor switches pagination to keyset mode (ignores Page) when it
+	// matches Sort.
+	Cursor string
 }
 
 // Timestamps in media rows are epoch seconds from the upload path and epoch
@@ -109,7 +115,7 @@ func (s *Service) GetDashboard(ctx context.Context, userID string, params Dashbo
 		)`, strings.Join(catPlaceholders, ","), minScoreIdx))
 	}
 
-	timelineSort := params.Sort == "timeline"
+	timelineSort := normalizeSort(params.Sort) == SortTimeline
 	var buckets []TimelineBucket
 	if timelineSort {
 		buckets, err = queryTimelineBuckets(ctx, tdb, where, args, params.Timezone)
@@ -124,11 +130,15 @@ func (s *Service) GetDashboard(ctx context.Context, userID string, params Dashbo
 		return &DashboardResponse{Items: []MediaItem{}, FolderCounts: map[string]int{}, Timeline: buckets}, nil
 	}
 
-	orderBy := "created_at DESC, id DESC"
-	if timelineSort {
-		orderBy = timelineEffectiveMsSQL + " DESC NULLS LAST, id DESC"
+	baseWhere := append([]string(nil), where...)
+	baseArgs := append([]interface{}(nil), args...)
+	where, args, cur := applyCursorWhere(where, args, params.Sort, params.Cursor)
+	if cur != nil {
+		offset = 0
 	}
-	items, total, err := s.queryDedupedMedia(ctx, tdb, userID, where, args, params.Limit, offset, orderBy)
+
+	orderBy := listOrderBy(params.Sort)
+	items, total, err := s.queryDedupedMedia(ctx, tdb, userID, where, args, baseWhere, baseArgs, params.Limit, offset, orderBy)
 	if err != nil {
 		return nil, err
 	}
@@ -142,22 +152,26 @@ func (s *Service) GetDashboard(ctx context.Context, userID string, params Dashbo
 		return nil, fmt.Errorf("folder counts: %w", err)
 	}
 
-	return &DashboardResponse{Items: items, Total: total, FolderCounts: folderCounts, Timeline: buckets}, nil
+	return &DashboardResponse{
+		Items:        items,
+		Total:        total,
+		FolderCounts: folderCounts,
+		Timeline:     buckets,
+		NextCursor:   nextCursor(params.Sort, items, offset, total),
+	}, nil
 }
-
-const dashboardSelectCols = `id, title, file_path, mime_type, size, width, height, hash,
-	folder_id, is_favorite, is_trash, is_vault, captured_at, updated_at, created_at,
-	metadata, duration, transcode_status`
 
 // queryDedupedMedia returns one row per hash — the earliest upload — for the
 // dashboard view, ordered by orderBy on the deduped set.
-func (s *Service) queryDedupedMedia(ctx context.Context, tdb *db.TenantDB, userID string, where []string, args []interface{}, limit, offset int, orderBy string) ([]MediaItem, int, error) {
+func (s *Service) queryDedupedMedia(ctx context.Context, tdb *db.TenantDB, userID string, where []string, args []interface{}, baseWhere []string, baseArgs []interface{}, limit, offset int, orderBy string) ([]MediaItem, int, error) {
 	whereClause := strings.Join(where, " AND ")
 
+	// total counts the base filter so keyset pages still report the overall
+	// size, not just the rows after the cursor.
 	var total int
 	if err := tdb.QueryRow(ctx,
-		fmt.Sprintf("SELECT COUNT(DISTINCT hash) FROM media WHERE %s", whereClause),
-		args...,
+		fmt.Sprintf("SELECT COUNT(DISTINCT hash) FROM media WHERE %s", strings.Join(baseWhere, " AND ")),
+		baseArgs...,
 	).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count deduped media: %w", err)
 	}
@@ -166,7 +180,7 @@ func (s *Service) queryDedupedMedia(ctx context.Context, tdb *db.TenantDB, userI
 		SELECT DISTINCT ON (hash) %s FROM media WHERE %s
 		ORDER BY hash, created_at ASC, id ASC
 	) AS deduped ORDER BY %s LIMIT %d OFFSET %d`,
-		dashboardSelectCols, dashboardSelectCols, whereClause, orderBy, limit, offset)
+		mediaSelectCols, mediaSelectCols, whereClause, orderBy, limit, offset)
 
 	items, err := scanMediaRows(ctx, tdb, userID, q, args)
 	return items, total, err

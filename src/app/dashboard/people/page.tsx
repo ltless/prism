@@ -1,5 +1,5 @@
 import { PeopleView } from "@/features/media/components/PeopleView";
-import type { PersonDetail, PersonSummary } from "@/features/media/types";
+import { PEOPLE_PAGE_SIZE, type PersonDetail, type PersonSummary } from "@/features/media/types";
 import { goFetch } from "@/lib/api";
 import { peopleListSchema, personDetailSchema } from "@/lib/apiSchemas";
 import { mapMedia, type GoMedia } from "@/types/goApi";
@@ -13,18 +13,20 @@ export default async function PeoplePage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const personId = typeof sp.person === "string" ? sp.person.trim() : "";
   const [list, folders] = await Promise.all([
-    goFetch("/api/v1/people", undefined, peopleListSchema),
+    goFetch(`/api/v1/people?page=1&limit=${PEOPLE_PAGE_SIZE}`, undefined, peopleListSchema),
     getDashboardFolders(),
   ]);
 
   const people = list.items as PersonSummary[];
+  const peopleTotal = list.total;
+  const peopleHasMore = list.hasMore ?? people.length < list.total;
   let detail: PersonDetail | null = null;
   let personNotFound = false;
 
   if (personId) {
     try {
       const res = await goFetch(
-        `/api/v1/people/${encodeURIComponent(personId)}`,
+        `/api/v1/people/${encodeURIComponent(personId)}?page=1&limit=${PEOPLE_PAGE_SIZE}`,
         undefined,
         personDetailSchema,
       );
@@ -36,6 +38,9 @@ export default async function PeoplePage({ searchParams }: PageProps) {
         coverFaceId: res.coverFaceId ?? null,
         items: res.items.map((item) => mapMedia(item as unknown as GoMedia)),
         total: res.total,
+        page: res.page ?? 1,
+        limit: res.limit ?? PEOPLE_PAGE_SIZE,
+        hasMore: res.hasMore ?? false,
       };
     } catch {
       // Missing, merged, or locked-vault person all land on the friendly
@@ -48,6 +53,8 @@ export default async function PeoplePage({ searchParams }: PageProps) {
     <PeopleView
       key={personId || "list"}
       people={people}
+      peopleTotal={peopleTotal}
+      peopleHasMore={peopleHasMore}
       detail={detail}
       personNotFound={personNotFound}
       folders={folders}

@@ -52,8 +52,7 @@ export function VideoPlayer({ src, autoPlay = true, className }: VideoPlayerProp
         onProgress={updateBufferedAmount}
         onClick={togglePlay}
         onDoubleClick={toggleFullscreen}
-        className="max-w-full max-h-full object-contain cursor-pointer"
-        style={{ maxHeight: "90vh" }}
+        className="max-w-full max-h-[100dvh] object-contain cursor-pointer md:max-h-[90vh]"
       />
 
       {/* Loading Spinner */}

@@ -112,7 +112,7 @@ pnpm install && pnpm run setup && pnpm dev   # deps + env + native postgres chec
 
 native PostgreSQL 16 (recommended for local dev, no Docker needed): install PostgreSQL 16, create the `prism` role/database (plus `prism_test` for `go test`), then run `pnpm run setup`. `scripts/setup.js` auto-detects native PostgreSQL (including standard Windows/macOS/Linux install paths) and skips Docker unless `prism-postgres` is already running or `--docker` is passed. It also checks frontend/Go dependencies, generates/reconciles `.env.local` + `backend/.env` (`AUTH_SECRET`, shared `JWT_SECRET`, `ENCRYPTION_MASTER_KEY`, `DATABASE_URL`), applies the schema, creates/promotes the admin user, tries to create `prism_test` when permitted, and installs FFmpeg via the platform package manager (winget/Homebrew/apt/dnf/pacman/...) when missing. Shared logic lives in `scripts/lib/`; pass `--skip-ffmpeg` or `--skip-install` to opt out, or run `pnpm setup:env` / `pnpm setup:ffmpeg` individually.
 
-manual: `pnpm setup:env` + start PostgreSQL 16 + apply `backend/internal/db/migrations/postgres.sql` (the server also applies embedded migrations on boot). promote yourself: `psql "$DATABASE_URL" -c "UPDATE users SET role='admin' WHERE username='you'"`. registration wants the invite code in `backend/.env` by default (`REQUIRE_INVITE=true`).
+manual: `pnpm setup:env` + start PostgreSQL 16 + apply `backend/internal/db/migrations/*.sql` in order (the server also applies embedded migrations on boot and records them in `schema_migrations`). promote yourself: `psql "$DATABASE_URL" -c "UPDATE users SET role='admin' WHERE username='you'"`. registration wants the invite code in `backend/.env` by default (`REQUIRE_INVITE=true`).
 
 optional Docker: `docker compose up -d postgres` and `pnpm run setup -- --docker` (or promote via `docker exec prism-postgres psql -U prism -d prism -c "UPDATE users SET role='admin' WHERE username='you'"`).
 
@@ -139,7 +139,7 @@ cd backend && go run ./cmd/migrate-encrypt   # plaintext→encrypted, idempotent
 
 - Frontend: Vitest + Testing Library unit/component tests (`src/**/*.test.*`).
 - Backend: Go tests with real PostgreSQL tenant schemas (`backend/**/*_test.go`), including RLS/composite-FK checks and AI service/manager/search tests.
-- E2E: Playwright specs under `e2e/specs/` (auth, register, upload, search, folders, trash, editor).
+- E2E: Playwright specs under `e2e/specs/` (auth, register, upload, search, folders, trash, editor, people, vault, duplicates, bulk, ai-fallback).
 - GitHub Actions `CI` runs on pushes to `beta`/`main` and PRs to `beta`. `quality`: `pnpm lint`, `pnpm typecheck`, `pnpm audit --prod --audit-level=high`, `go vet`, `staticcheck@v0.8.2`, `govulncheck@v1.11.0`, `go build`, `go test -count=1 ./...`, race tests for concurrency-sensitive packages, `pnpm test`, `pnpm build`. `e2e`: prod build + Go backend + Playwright Chromium. `React Doctor` runs advisory scans on PRs and pushes to `main`.
 - Toolchain: Node 22, pnpm 12.30.1, Go 1.26 (`backend/go.mod` `go 1.26.0`).
 
@@ -163,7 +163,7 @@ for Vercel/serverless (`vercel.json` uses Next + Go services), use a managed Pos
 
 containerized production (optional): `docker compose up -d --build` (needs `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_MASTER_KEY`, `AUTH_SECRET` in the environment). backend + frontend images get healthchecks and `restart: unless-stopped`; `BACKEND_URL`/`GO_API_URL` default to `http://backend:8080`. Images don't include `models/` or `runtime/ai/`; to enable AI in containers, mount those directories and set `AI_MODELS_PATH` / `AI_RUNTIME_PATH` (with the Linux runtime build under `runtime/ai/linux-x64/`). `docker compose create --build` validates the images without starting services.
 
-backup: `pg_dump` + `rsync storage/users/` — and the encryption key *separately*, without it the backup is noise. AI tags/embeddings live in PostgreSQL so they are included in `pg_dump`; model/runtime assets can be re-provisioned separately. a backup you haven't tested is a prayer, not a backup. key loss = library unreadable (no rotation tool yet — treat `ENCRYPTION_MASTER_KEY` as permanent). restore drill: fresh host → postgres up → same key in `backend/.env` → rsync storage back → open a photo to verify.
+backup: `pg_dump` + `rsync storage/users/` — and the encryption key *separately*, without it the backup is noise. AI tags/embeddings live in PostgreSQL so they are included in `pg_dump`; model/runtime assets can be re-provisioned separately. a backup you haven't tested is a prayer, not a backup: `cd backend && go run ./cmd/verify-backup` authenticates every encrypted file with the current key before you trust the copy. rotating key: stop the backend first (writes during rotation would use the old key), set `NEW_ENCRYPTION_MASTER_KEY` (`openssl rand -hex 32`), run `cd backend && go run ./cmd/rotate-key` (rewraps only the PRE1 header per file, idempotent), put the new key in `backend/.env`, keep the old key until `verify-backup` passes on the new key. key loss with no copy = library unreadable. restore drill: fresh host → postgres up → same key in `backend/.env` → rsync storage back → `verify-backup` → open a photo.
 
 ## troubleshooting
 

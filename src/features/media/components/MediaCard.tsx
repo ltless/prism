@@ -12,6 +12,7 @@ import { useMediaCardActions } from "../hooks/useMediaCardActions";
 import { RenameModal } from "./RenameModal";
 import { startCardDrag, getDragSelection } from "../utils/dragGhost";
 import { MediaCardThumb, VideoBadges, CardHoverOverlay } from "./MediaCardOverlays";
+import { thumbUrl } from "../utils/mediaUrls";
 
 const EMPTY_FOLDERS: FolderType[] = [];
 
@@ -89,9 +90,10 @@ export const MediaCard = memo(function MediaCard({
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const [isTapped, setIsTapped] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const [transcodeStatus, setTranscodeStatus] = useState(item.transcodeStatus);
   const [prevTranscodeStatus, setPrevTranscodeStatus] = useState(item.transcodeStatus);
-  const imageUrl = `/api/v1/media/files/${item.filePath}?thumb=1`;
+  const imageUrl = thumbUrl(item.filePath);
   const isVideo = item.mimeType?.startsWith("video/");
   const formattedDuration = item.duration ? formatDuration(item.duration) : null;
 
@@ -100,7 +102,7 @@ export const MediaCard = memo(function MediaCard({
     setTranscodeStatus(item.transcodeStatus);
   }
 
-  useTranscodePolling(item.id, transcodeStatus, !!isVideo, setTranscodeStatus);
+  useTranscodePolling(item.id, transcodeStatus, setTranscodeStatus);
 
   const {
     isDeleting,
@@ -151,7 +153,7 @@ export const MediaCard = memo(function MediaCard({
     startCardDrag(e, idsToMove, imageUrl, sel.thumbs);
   };
 
-  const showOverlay = isHovered || isTapped;
+  const showOverlay = isHovered || isTapped || isFocused;
 
   const cardBody = (
     <div className="glass-chip rounded-[1.75rem] p-1.5">
@@ -168,11 +170,16 @@ export const MediaCard = memo(function MediaCard({
         )}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
+        onFocus={() => setIsFocused(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsFocused(false);
+        }}
       >
         <button
           type="button"
           onClick={handleClick}
           aria-label={item.title}
+          aria-pressed={!!isSelected}
           className="relative block h-full w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-main-text/50"
         >
           <MediaCardThumb

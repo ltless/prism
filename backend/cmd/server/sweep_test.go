@@ -3,15 +3,89 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/labstack/echo/v4"
 	"github.com/ltless/prism/internal/db"
 	"github.com/ltless/prism/internal/dbtest"
 	mw "github.com/ltless/prism/internal/media"
+	"github.com/ltless/prism/internal/metrics"
 )
+
+func metricValue(t *testing.T, name string) int64 {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/metrics", nil), rec)
+	if err := metrics.Default.Handler(c); err != nil {
+		t.Fatalf("render metrics: %v", err)
+	}
+	for _, line := range strings.Split(rec.Body.String(), "\n") {
+		if strings.HasPrefix(line, name+" ") {
+			n, err := strconv.ParseInt(strings.TrimSpace(strings.TrimPrefix(line, name+" ")), 10, 64)
+			if err != nil {
+				t.Fatalf("parse metric %s: %v", name, err)
+			}
+			return n
+		}
+	}
+	return 0
+}
+
+func TestObserveRequeueOutcome_AlertsOnConsecutiveFailuresAndRecovers(t *testing.T) {
+	beforeFailures := metricValue(t, "prism_processing_requeue_failures_total")
+	beforeAlerts := metricValue(t, "prism_processing_requeue_alerts_total")
+	beforeRuns := metricValue(t, "prism_processing_requeue_runs_total")
+	beforeItems := metricValue(t, "prism_processing_requeue_items_total")
+
+	failures := 0
+	for i := 1; i <= requeueFailureAlertThreshold; i++ {
+		got, alerted := observeRequeueOutcome(&failures, 0, errors.New("db down"))
+		if got != i {
+			t.Fatalf("failure count = %d, want %d", got, i)
+		}
+		wantAlert := i >= requeueFailureAlertThreshold
+		if alerted != wantAlert {
+			t.Fatalf("iteration %d alerted = %v, want %v", i, alerted, wantAlert)
+		}
+	}
+	if failures != requeueFailureAlertThreshold {
+		t.Fatalf("consecutive failures = %d, want %d", failures, requeueFailureAlertThreshold)
+	}
+	if got := metricValue(t, "prism_processing_requeue_consecutive_failures"); got != int64(requeueFailureAlertThreshold) {
+		t.Fatalf("consecutive failure gauge = %d, want %d", got, requeueFailureAlertThreshold)
+	}
+	if got := metricValue(t, "prism_processing_requeue_failures_total") - beforeFailures; got != int64(requeueFailureAlertThreshold) {
+		t.Fatalf("failure counter delta = %d, want %d", got, requeueFailureAlertThreshold)
+	}
+	if got := metricValue(t, "prism_processing_requeue_alerts_total") - beforeAlerts; got != 1 {
+		t.Fatalf("alert counter delta = %d, want 1", got)
+	}
+
+	got, alerted := observeRequeueOutcome(&failures, 4, nil)
+	if got != 0 || alerted {
+		t.Fatalf("recovery returned (%d, %v), want (0, false)", got, alerted)
+	}
+	if failures != 0 {
+		t.Fatalf("failures after recovery = %d, want 0", failures)
+	}
+	if got := metricValue(t, "prism_processing_requeue_consecutive_failures"); got != 0 {
+		t.Fatalf("consecutive failure gauge after recovery = %d, want 0", got)
+	}
+	if got := metricValue(t, "prism_processing_requeue_runs_total") - beforeRuns; got != 1 {
+		t.Fatalf("run counter delta = %d, want 1", got)
+	}
+	if got := metricValue(t, "prism_processing_requeue_items_total") - beforeItems; got != 4 {
+		t.Fatalf("items counter delta = %d, want 4", got)
+	}
+}
 
 func TestSweepOrphans_RemovesUnreferenced(t *testing.T) {
 	sqlDB := dbtest.NewDB(t)

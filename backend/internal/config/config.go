@@ -26,6 +26,7 @@ type Config struct {
 	EncryptionMasterKey        []byte // decoded 32-byte key
 	MediaProcessingConcurrency int
 	UploadRateLimit            int
+	RegisterRateLimit          int
 }
 
 func Load() (*Config, error) {
@@ -67,6 +68,7 @@ func Load() (*Config, error) {
 		EncryptionMasterKey:        encKey,
 		MediaProcessingConcurrency: getEnvInt("MEDIA_PROCESSING_CONCURRENCY", 4),
 		UploadRateLimit:            getEnvInt("UPLOAD_RATE_LIMIT", 100),
+		RegisterRateLimit:          getEnvInt("REGISTER_RATE_LIMIT", 5),
 	}
 
 	return cfg, nil

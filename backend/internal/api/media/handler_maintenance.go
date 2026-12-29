@@ -4,14 +4,25 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/ltless/prism/internal/metrics"
 )
 
 // processingStaleAfter is how old a pending/processing media row must be
 // before the maintenance loop treats it as abandoned by a crashed/interrupted
 // worker and requeues it.
 const processingStaleAfter = 10 * time.Minute
+
+// Processing backlog thresholds for structured alerts. Pending jobs above the
+// first threshold or permanently failed jobs above the second indicate a
+// stalled worker or a systemic processing failure.
+const (
+	processingPendingAlertThreshold = 100
+	processingFailedAlertThreshold  = 25
+)
 
 // trashRetention is how long trashed media is kept before the maintenance loop
 // purges it permanently. Matches the 30-day promise shown in the trash UI.
@@ -63,6 +74,23 @@ func (h *Handler) RunTrashRetention(ctx context.Context) (int, error) {
 	return purged, nil
 }
 
+// refreshProcessingBacklog publishes queue depth gauges and emits a warning
+// event once pending/failed rows cross the alert thresholds.
+func refreshProcessingBacklog(pending, failed int64) {
+	metrics.Default.SetGauge("prism_media_processing_pending", pending)
+	metrics.Default.SetGauge("prism_media_processing_failed", failed)
+	if pending >= processingPendingAlertThreshold || failed >= processingFailedAlertThreshold {
+		metrics.Default.Inc("prism_media_processing_backlog_alerts_total")
+		slog.Warn("processing backlog high",
+			"event", "processing_backlog_high",
+			"pending", pending,
+			"failed", failed,
+			"pending_threshold", processingPendingAlertThreshold,
+			"failed_threshold", processingFailedAlertThreshold,
+		)
+	}
+}
+
 // RequeuePendingProcessing scans every user for media whose async
 // post-processing (thumbnail + metadata) was interrupted or never started, and
 // schedules it again under the same bounded pool as uploads. Returns the number
@@ -92,6 +120,8 @@ func (h *Handler) RequeuePendingProcessing(ctx context.Context) (int, error) {
 	staleBefore := time.Now().Add(-processingStaleAfter).UnixMilli()
 	now := time.Now().Unix()
 	queued := 0
+	failedUsers := 0
+	var pendingBacklog, failedBacklog int64
 	for _, userID := range userIDs {
 		select {
 		case <-ctx.Done():
@@ -100,8 +130,28 @@ func (h *Handler) RequeuePendingProcessing(ctx context.Context) (int, error) {
 		}
 		tdb, err := h.svc.pool.Get(ctx, userID)
 		if err != nil {
-			log.Printf("processing requeue get tenant %s: %v", userID, err)
+			failedUsers++
+			slog.Warn("processing requeue failed",
+				"event", "processing_requeue_user_failed",
+				"user_id", userID,
+				"stage", "tenant_connect",
+				"error", err.Error(),
+			)
 			continue
+		}
+		var userPending, userFailed int64
+		if err := tdb.QueryRowContext(ctx, `SELECT
+				COUNT(*) FILTER (WHERE transcode_status = 'pending'),
+				COUNT(*) FILTER (WHERE transcode_status = 'failed')
+			FROM media WHERE user_id = $1`, userID).Scan(&userPending, &userFailed); err != nil {
+			slog.Warn("processing backlog count failed",
+				"event", "processing_backlog_count_failed",
+				"user_id", userID,
+				"error", err.Error(),
+			)
+		} else {
+			pendingBacklog += userPending
+			failedBacklog += userFailed
 		}
 		qrows, err := tdb.QueryContext(ctx, `SELECT id, file_path, mime_type FROM media
 			WHERE user_id = $1
@@ -116,7 +166,13 @@ func (h *Handler) RequeuePendingProcessing(ctx context.Context) (int, error) {
 			userID, staleBefore)
 		if err != nil {
 			tdb.Close()
-			log.Printf("processing requeue query %s: %v", userID, err)
+			failedUsers++
+			slog.Warn("processing requeue failed",
+				"event", "processing_requeue_user_failed",
+				"user_id", userID,
+				"stage", "query",
+				"error", err.Error(),
+			)
 			continue
 		}
 		type candidate struct {
@@ -128,13 +184,21 @@ func (h *Handler) RequeuePendingProcessing(ctx context.Context) (int, error) {
 		for qrows.Next() {
 			var c candidate
 			if err := qrows.Scan(&c.id, &c.filePath, &c.mimeType); err != nil {
-				log.Printf("processing requeue scan %s: %v", userID, err)
+				slog.Warn("processing requeue scan failed",
+					"event", "processing_requeue_scan_failed",
+					"user_id", userID,
+					"error", err.Error(),
+				)
 				break
 			}
 			candidates = append(candidates, c)
 		}
 		if err := qrows.Err(); err != nil {
-			log.Printf("processing requeue rows %s: %v", userID, err)
+			slog.Warn("processing requeue rows failed",
+				"event", "processing_requeue_rows_failed",
+				"user_id", userID,
+				"error", err.Error(),
+			)
 		}
 		qrows.Close()
 		tdb.Close()
@@ -146,12 +210,22 @@ func (h *Handler) RequeuePendingProcessing(ctx context.Context) (int, error) {
 			// Off the request path: never wait for a slot. Any left-over row
 			// stays pending and is picked up by the next maintenance pass.
 			if !h.pool.tryAcquire() {
+				refreshProcessingBacklog(pendingBacklog, failedBacklog)
+				if failedUsers > 0 {
+					return queued, fmt.Errorf("processing requeue failed for %d of %d users", failedUsers, len(userIDs))
+				}
 				return queued, nil
 			}
 			tdb, err := h.svc.pool.Get(ctx, userID)
 			if err != nil {
 				h.pool.release()
-				log.Printf("processing requeue claim %s: %v", userID, err)
+				failedUsers++
+				slog.Warn("processing requeue failed",
+					"event", "processing_requeue_user_failed",
+					"user_id", userID,
+					"stage", "claim_connect",
+					"error", err.Error(),
+				)
 				continue
 			}
 			_, err = tdb.Exec(ctx,
@@ -160,19 +234,33 @@ func (h *Handler) RequeuePendingProcessing(ctx context.Context) (int, error) {
 			tdb.Close()
 			if err != nil {
 				h.pool.release()
-				log.Printf("processing requeue claim %s/%s: %v", userID, c.id, err)
+				slog.Warn("processing requeue failed",
+					"event", "processing_requeue_claim_failed",
+					"user_id", userID,
+					"media_id", c.id,
+					"error", err.Error(),
+				)
 				continue
 			}
 			mediaPath, err := h.storage.ResolveUserMediaPath(userID, c.filePath)
 			if err != nil {
 				h.pool.release()
-				log.Printf("processing requeue resolve %s/%s: %v", userID, c.id, err)
+				slog.Warn("processing requeue failed",
+					"event", "processing_requeue_resolve_failed",
+					"user_id", userID,
+					"media_id", c.id,
+					"error", err.Error(),
+				)
 				continue
 			}
 			isVideo := strings.HasPrefix(c.mimeType, "video/")
 			queued++
-			h.schedulePostProcessing(userID, c.id, mediaPath, isVideo)
+			h.schedulePostProcessing(userID, c.id, mediaPath, isVideo, "maintenance")
 		}
+	}
+	refreshProcessingBacklog(pendingBacklog, failedBacklog)
+	if failedUsers > 0 {
+		return queued, fmt.Errorf("processing requeue failed for %d of %d users", failedUsers, len(userIDs))
 	}
 	return queued, nil
 }

@@ -62,6 +62,7 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 		e.IPExtractor = echo.ExtractIPDirect()
 	}
 
+	e.Use(appmw.RequestID())
 	e.Use(appmw.QuietLogger())
 	e.Use(echomw.Recover())
 	e.Use(appmw.CORS(cfg.CORSOrigin))
@@ -116,11 +117,15 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 
 	// Stricter rate limit on auth endpoints to slow brute force.
 	authRL := appmw.NewRateLimiter(10, time.Minute)
+	// Registration is open when REQUIRE_INVITE=false, so give it its own much
+	// tighter per-IP budget (default 5 / 15 min) to prevent account-spray
+	// bursts without throttling normal login traffic.
+	registerRL := appmw.NewRateLimiter(cfg.RegisterRateLimit, 15*time.Minute)
 	authG := api.Group("/auth")
 	authG.Use(authRL.Middleware())
 	authG.GET("/registration-config", authH.RegistrationConfig)
 	authG.POST("/login", authH.Login)
-	authG.POST("/register", authH.Register)
+	authG.POST("/register", authH.Register, registerRL.Middleware())
 	authG.POST("/logout", authH.Logout)
 
 	protected := api.Group("")
@@ -150,6 +155,7 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 	mediaG.GET("/dashboard", mediaHandler.Dashboard)
 	mediaG.GET("/duplicates", mediaHandler.Duplicates)
 	mediaG.GET("/search", mediaHandler.Search)
+	mediaG.POST("/:id/retry-processing", mediaHandler.RetryProcessing)
 	mediaG.POST("/:id/save-editor", mediaHandler.SaveEditor, echomw.BodyLimit("70MB"))
 	mediaG.PATCH("/hash/:hash", mediaHandler.UpdateByHash)
 	mediaG.POST("/nuke", mediaHandler.Nuke)
@@ -208,6 +214,7 @@ func New(global *db.GlobalDB, tenantPool *db.TenantPool, jwt *auth.JWTManager, c
 
 	e.Server.RegisterOnShutdown(rl.Close)
 	e.Server.RegisterOnShutdown(authRL.Close)
+	e.Server.RegisterOnShutdown(registerRL.Close)
 
 	return &Runtime{Echo: e, mediaHandler: mediaHandler, closeAI: aiSvc.Close}
 }

@@ -285,7 +285,7 @@ class Postgres {
     // current DDL; record the numbered set so old one-shot fixes are not replayed.
     const hasNumbered = migrationFiles.some((name) => applied.has(name));
     if (!hasNumbered) {
-      const tableCheck = this.pgQuery("SELECT to_regclass('public.users');");
+      const tableCheck = this.pgQuery("SELECT to_regclass('users');");
       if (!tableCheck.ok) {
         throw new SetupError(`failed to inspect database schema: ${tableCheck.error}`);
       }

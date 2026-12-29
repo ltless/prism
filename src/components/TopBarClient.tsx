@@ -145,12 +145,21 @@ function TopBarPill(props: TopBarPillProps) {
       <header
         onMouseEnter={hold}
         onMouseLeave={release}
-        style={expandedW ? { width: compact ? compactW : expandedW } : undefined}
+        style={{
+          "--topbar-compact-w": `${compactW}px`,
+          "--topbar-expanded-w": `${expandedW}px`,
+        } as React.CSSProperties}
         className={cn(
-          "glass-pill pointer-events-auto flex items-center gap-1 rounded-full p-1.5",
+          // Mobile has no inline search field to fill the expanded pill, so
+          // let the content define the width instead of leaving a trailing gap.
+          "glass-pill pointer-events-auto flex w-fit max-w-full items-center gap-1 rounded-full p-1.5",
           "transition-[width]",
           motion,
-          !expandedW && "w-[min(42rem,100%)]",
+          compact
+            ? "md:w-[var(--topbar-compact-w)]"
+            : expandedW
+              ? "md:w-[var(--topbar-expanded-w)]"
+              : "md:w-[min(42rem,100%)]",
         )}
       >
         <input

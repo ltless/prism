@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test';
 import { RegisterPage } from '../pages/register.page';
 import { SetupPage } from '../pages/setup.page';
 
+// Registration starts from a logged-out browser context.
+test.use({ storageState: { cookies: [], origins: [] } });
+
 const TEST_USER = `e2e-reg-${Date.now()}`;
 const TEST_PASS = 'testpass123';
 

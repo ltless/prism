@@ -17,9 +17,9 @@ test.describe('Trash flow', () => {
     await dashboard.waitForLibrary();
 
     // Upload
-    const beforeCount = await dashboard.getCardCount();
+    const beforeFirstId = await dashboard.getFirstCardId();
     await dashboard.uploadFile(TEST_FILE);
-    await dashboard.waitForNewCard(beforeCount);
+    await dashboard.waitForNewCard(beforeFirstId);
 
     // Move to trash — click context menu on first card
     const firstCard = page.locator('[data-media-id]').first();

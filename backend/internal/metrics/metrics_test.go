@@ -14,6 +14,8 @@ func TestMetrics_RenderAndCount(t *testing.T) {
 	m.Inc("prism_uploads_total")
 	m.Add("prism_upload_bytes_total", 2048)
 	m.Add("prism_upload_bytes_total", 512)
+	m.SetGauge("prism_processing_pending", 7)
+	m.SetGauge("prism_processing_pending", 3)
 
 	rec := httptest.NewRecorder()
 	c := echo.New().NewContext(
@@ -27,6 +29,8 @@ func TestMetrics_RenderAndCount(t *testing.T) {
 	for _, want := range []string{
 		"prism_uploads_total 1",
 		"prism_upload_bytes_total 2560",
+		"# TYPE prism gauge",
+		"prism_processing_pending 3",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("metrics output missing %q, got:\n%s", want, body)

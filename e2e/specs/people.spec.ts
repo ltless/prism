@@ -25,7 +25,8 @@ test.describe('People', () => {
     await expect(page).toHaveURL(/\/dashboard/);
 
     await page.goto('/dashboard/people?person=00000000-0000-0000-0000-000000000000');
-    await expect(page.getByText('Person not found')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole('link', { name: 'Back to people' })).toBeVisible();
+    const main = page.locator('#main-content');
+    await expect(main.getByText('Person not found')).toBeVisible({ timeout: 15000 });
+    await expect(main.getByRole('link', { name: 'Back to people' })).toBeVisible();
   });
 });

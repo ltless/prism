@@ -22,9 +22,9 @@ test.describe('Folder management', () => {
     await folder.createFolder(FOLDER_NAME);
 
     // Upload a file to main library
-    const beforeCount = await dashboard.getCardCount();
+    const beforeFirstId = await dashboard.getFirstCardId();
     await dashboard.uploadFile(TEST_FILE);
-    await dashboard.waitForNewCard(beforeCount);
+    await dashboard.waitForNewCard(beforeFirstId);
 
     // Open folder
     await folder.openFolder(FOLDER_NAME);

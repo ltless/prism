@@ -16,23 +16,25 @@ test.describe('Search', () => {
     await dashboard.waitForLibrary();
 
     // Upload a file first so there's something to search
-    const beforeCount = await dashboard.getCardCount();
+    const beforeFirstId = await dashboard.getFirstCardId();
     await dashboard.uploadFile(TEST_FILE);
-    await dashboard.waitForNewCard(beforeCount);
+    await dashboard.waitForNewCard(beforeFirstId);
 
     // Focus search input and type
     const searchInput = page.locator('input[placeholder*="Search"]');
     await searchInput.fill('test');
-    await page.waitForTimeout(1000);
+    await expect(page).toHaveURL(/[?&]q=test(?:&|$)/);
 
     // Should match at least the uploaded file
     const results = page.locator('[data-media-id]');
+    await expect(results.first()).toBeVisible({ timeout: 15000 });
     expect(await results.count()).toBeGreaterThanOrEqual(1);
 
-    // Clear search — should see all items
+    // Clear search — should see the unfiltered library again
     await searchInput.clear();
-    await page.waitForTimeout(500);
-    expect(await page.locator('[data-media-id]').count()).toBeGreaterThanOrEqual(beforeCount + 1);
+    await expect(page).not.toHaveURL(/[?&]q=/);
+    await expect(page.getByRole('heading', { name: 'Library', exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-media-id]').first()).toBeVisible({ timeout: 15000 });
   });
 
   test('describe search falls back to keyword without AI embeddings', async ({ page }) => {
@@ -46,9 +48,9 @@ test.describe('Search', () => {
 
     // Keep this test self-contained rather than relying on a previous spec's
     // uploaded "test-image" surviving in the shared e2e database.
-    const beforeCount = await dashboard.getCardCount();
+    const beforeFirstId = await dashboard.getFirstCardId();
     await dashboard.uploadFile(TEST_FILE);
-    await dashboard.waitForNewCard(beforeCount);
+    await dashboard.waitForNewCard(beforeFirstId);
 
     const searchInput = page.locator('input[placeholder*="Search"]');
     await searchInput.fill('test');
@@ -83,8 +85,15 @@ test.describe('Search', () => {
     await dashboard.waitForLibrary();
 
     const searchInput = page.locator('input[placeholder*="Search"]');
-    await searchInput.fill('zzz_nonexistent_' + Date.now());
-    await page.waitForTimeout(1000);
+    const missing = 'zzz_nonexistent_' + Date.now();
+    await searchInput.fill(missing);
+    await expect(page).toHaveURL(/[?&]q=zzz_nonexistent_/);
+
+    // Describe mode runs semantic search when embeddings are available, so
+    // switch to the deterministic title-only mode for a guaranteed empty hit.
+    await page.getByRole('button', { name: 'By name' }).click();
+    await expect(page).toHaveURL(/[?&]mode=name/);
+    await expect(page.getByText(/Nothing for/)).toBeVisible({ timeout: 15000 });
 
     const results = page.locator('[data-media-id]');
     expect(await results.count()).toBe(0);

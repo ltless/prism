@@ -16,6 +16,7 @@ outputs/
 /docs/
 
 test-results/
+e2e/.auth/
 __pycache__/
 package-lock.json
 

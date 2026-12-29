@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { LoginPage } from '../pages/login.page';
 
+// These specs exercise the unauthenticated flow; ignore the suite's seeded
+// e2euser session.
+test.use({ storageState: { cookies: [], origins: [] } });
+
 test.describe('Authentication', () => {
   test('redirects unauthenticated user to login', async ({ page }) => {
     await page.goto('/dashboard');

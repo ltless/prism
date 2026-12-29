@@ -16,10 +16,12 @@ test.describe('Bulk selection', () => {
     await dashboard.waitForLibrary();
 
     const beforeCount = await dashboard.getCardCount();
+    let beforeFirstId = await dashboard.getFirstCardId();
     await dashboard.uploadFile(TEST_FILE);
-    await dashboard.waitForNewCard(beforeCount);
+    await dashboard.waitForNewCard(beforeFirstId);
+    beforeFirstId = await dashboard.getFirstCardId();
     await dashboard.uploadFile(TEST_FILE);
-    await dashboard.waitForNewCard(beforeCount + 1);
+    await dashboard.waitForNewCard(beforeFirstId);
 
     // Thumb buttons carry aria-pressed for selection and no title attribute;
     // the hover overlay's favorite button also has aria-pressed + title.

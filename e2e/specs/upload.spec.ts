@@ -12,14 +12,13 @@ test.describe('Upload flow', () => {
     const dashboard = new DashboardPage(page);
     await dashboard.waitForLibrary();
 
-    const beforeCount = await dashboard.getCardCount();
-    
+    const beforeFirstId = await dashboard.getFirstCardId();
+
     const fixturePath = path.resolve(__dirname, '..', 'fixtures', 'test-image.jpg');
     await dashboard.uploadFile(fixturePath);
 
-    await dashboard.waitForNewCard(beforeCount);
-    
-    const afterCount = await dashboard.getCardCount();
-    expect(afterCount).toBeGreaterThan(beforeCount);
+    await dashboard.waitForNewCard(beforeFirstId);
+
+    expect(await dashboard.getCardCount()).toBeGreaterThan(0);
   });
 });

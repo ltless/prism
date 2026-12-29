@@ -17,6 +17,7 @@ import (
 	"github.com/labstack/echo/v4"
 	mw "github.com/ltless/prism/internal/media"
 	"github.com/ltless/prism/internal/metrics"
+	appmw "github.com/ltless/prism/internal/middleware"
 )
 
 const maxUploadSize = 200 << 20 // 200MB
@@ -128,13 +129,13 @@ func uploadMeta(filename string) (mimeType, title string, isVideo bool) {
 // schedulePostProcessing hands the reserved pool slot to the background
 // metadata/thumbnail job and starts it. The caller must have acquired the
 // slot and must NOT release it afterward — the goroutine releases it.
-func (h *Handler) schedulePostProcessing(userID, mediaID, mediaPath string, isVideo bool) {
+func (h *Handler) schedulePostProcessing(userID, mediaID, mediaPath string, isVideo bool, requestID string) {
 	go func() {
 		defer h.pool.release()
 		if isVideo {
-			h.processVideoMetadataAsync(userID, mediaID, mediaPath)
+			h.processVideoMetadataAsync(userID, mediaID, mediaPath, requestID)
 		} else {
-			h.processImageMetadataAsync(userID, mediaID, mediaPath)
+			h.processImageMetadataAsync(userID, mediaID, mediaPath, requestID)
 		}
 	}()
 }
@@ -225,7 +226,7 @@ func (h *Handler) Upload(c echo.Context) error {
 	h.svc.EnqueueAI(context.Background(), claims.UserID, item.ID)
 
 	slotReleased = true
-	h.schedulePostProcessing(claims.UserID, item.ID, mediaPath, isVideo)
+	h.schedulePostProcessing(claims.UserID, item.ID, mediaPath, isVideo, appmw.RequestIDFromContext(c))
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"success":         true,
 		"isDuplicate":     false,

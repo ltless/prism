@@ -24,6 +24,12 @@ export class DashboardPage {
     return this.page.locator('[data-media-id]').count();
   }
 
+  async getFirstCardId() {
+    const first = this.page.locator('[data-media-id]').first();
+    if ((await first.count()) === 0) return null;
+    return first.getAttribute('data-media-id');
+  }
+
   async uploadFile(filePath: string) {
     // Append a random tail to the fixture so every upload has a distinct
     // hash — thumbnailing still works (JPEG decoders stop at the EOI
@@ -38,10 +44,17 @@ export class DashboardPage {
     await this.page.waitForTimeout(2000);
   }
 
-  async waitForNewCard(beforeCount: number) {
+  async waitForNewCard(beforeFirstId: string | null) {
+    // The grid is virtualized, so DOM card count stops growing once the
+    // library exceeds the visible window. New uploads sort to the front, so
+    // detect them by a changed first card id instead of an increased count.
     await this.page.waitForFunction(
-      (count: number) => document.querySelectorAll('[data-media-id]').length > count,
-      beforeCount,
+      (beforeId: string | null) => {
+        const first = document.querySelector('[data-media-id]');
+        if (!first) return false;
+        return beforeId === null || first.getAttribute('data-media-id') !== beforeId;
+      },
+      beforeFirstId,
       { timeout: 15000 }
     );
   }

@@ -23,6 +23,7 @@
     "setup:faces": "node scripts/download-face-models.mjs",
     "setup:env": "node scripts/setup-env.js",
     "setup": "node scripts/setup.js",
+    "deploy:preflight": "node scripts/preflight-deploy.js",
     "test:e2e": "playwright test --config=e2e/playwright.config.ts",
     "doctor": "npx react-doctor@latest"
   },
